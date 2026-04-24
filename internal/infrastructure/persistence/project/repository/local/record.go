@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"time"
+
+	"github.com/apenella/ransidble/internal/domain/core/entity"
 )
 
 const (
@@ -40,9 +42,9 @@ type Record struct {
 }
 
 // CreateRecord creates a new instance of Record.
-func CreateRecord(id string, data json.RawMessage) (*Record, error) {
+func CreateRecord(data json.RawMessage) (*Record, error) {
 
-	hash, err := generateDataHash(data)
+	hash, err := computeHashFromJSON(data)
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", ErrCreatingRecord, err)
 	}
@@ -63,24 +65,35 @@ func CreateRecord(id string, data json.RawMessage) (*Record, error) {
 func (r *Record) Verify() (bool, error) {
 
 	if r.Data == nil {
-		return false, fmt.Errorf(ErrRecordDataIsEmpty)
+		return false, fmt.Errorf("%s", ErrRecordDataIsEmpty)
 	}
 
 	if r.Hash == "" {
-		return false, fmt.Errorf(ErrRcordHashIsEmpty)
+		return false, fmt.Errorf("%s", ErrRcordHashIsEmpty)
 	}
 
 	hash := sha256.Sum256(r.Data)
 
 	if r.Hash != fmt.Sprintf("%x", hash) {
-		return false, nil
+		return false, fmt.Errorf("%s: expected hash: %s", ErrRecordFailToVerify, fmt.Sprintf("%x", hash))
 	}
 
 	return true, nil
 }
 
+func (r *Record) Project() (*entity.Project, error) {
+	var project *entity.Project
+
+	err := json.Unmarshal(r.Data, &project)
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", ErrExtractingProjectFromRecord, err)
+	}
+
+	return project, nil
+}
+
 // generateHash generates a hash for the record.
-func generateDataHash(data json.RawMessage) (string, error) {
+func computeHashFromJSON(data json.RawMessage) (string, error) {
 	jsonData, err := json.Marshal(data)
 	if err != nil {
 		return "", fmt.Errorf("%s: %w", ErrGeneratingDataHash, err)
@@ -90,13 +103,13 @@ func generateDataHash(data json.RawMessage) (string, error) {
 	return fmt.Sprintf("%x", hash), nil
 }
 
-// generateRecordReference generates an homogeneous reference for the record.
-func generateRecordReference(id string) (string, error) {
-	if id == "" {
-		return "", fmt.Errorf("%s. %w", ErrGeneratingRecordReferenceInvalidID, fmt.Errorf("id is empty"))
-	}
+// // generateRecordReference generates an homogeneous reference for the record.
+// func generateRecordReference(id string) (string, error) {
+// 	if id == "" {
+// 		return "", fmt.Errorf("%s. %w", ErrGeneratingRecordReferenceInvalidID, fmt.Errorf("id is empty"))
+// 	}
 
-	hash := sha256.Sum256([]byte(id))
+// 	hash := sha256.Sum256([]byte(id))
 
-	return fmt.Sprintf("%x", hash), nil
-}
+// 	return fmt.Sprintf("%x", hash), nil
+// }

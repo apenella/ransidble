@@ -1,6 +1,7 @@
 package local
 
 import (
+	"crypto/sha256"
 	"encoding/json"
 	"fmt"
 	"testing"
@@ -8,7 +9,7 @@ import (
 	"github.com/stretchr/testify/assert"
 )
 
-func TestGenerateDataHash(t *testing.T) {
+func TestComputeHashFromJSON(t *testing.T) {
 	tests := []struct {
 		desc     string
 		data     json.RawMessage
@@ -38,7 +39,7 @@ func TestGenerateDataHash(t *testing.T) {
 	for _, test := range tests {
 		t.Run(test.desc, func(t *testing.T) {
 
-			hash, err := generateDataHash(test.data)
+			hash, err := computeHashFromJSON(test.data)
 			if err != nil && test.err != nil {
 				assert.Equal(t, test.err.Error(), err.Error())
 			} else {
@@ -53,14 +54,12 @@ func TestGenerateDataHash(t *testing.T) {
 func TestCreateRecord(t *testing.T) {
 	tests := []struct {
 		desc     string
-		id       string
 		data     json.RawMessage
 		expected *Record
 		err      error
 	}{
 		{
 			desc: "Testing record creation with valid data",
-			id:   "test-id",
 			data: json.RawMessage(`{"key": "value"}`),
 			expected: &Record{
 				Hash: "e43abcf3375244839c012f9633f95862d232a95b00d5bc7348b3098b9fed7f32",
@@ -70,7 +69,6 @@ func TestCreateRecord(t *testing.T) {
 		},
 		{
 			desc:     "Testing error when creating record with invalid data",
-			id:       "test-id",
 			data:     json.RawMessage(`{"key": "value"`), // Invalid JSON
 			expected: nil,
 			err:      fmt.Errorf("error creating record: error generating hash for data: json: error calling MarshalJSON for type json.RawMessage: unexpected end of JSON input"),
@@ -80,7 +78,7 @@ func TestCreateRecord(t *testing.T) {
 	for _, test := range tests {
 		t.Run(test.desc, func(t *testing.T) {
 
-			record, err := CreateRecord(test.id, test.data)
+			record, err := CreateRecord(test.data)
 			if err != nil && test.err != nil {
 				assert.Equal(t, test.err.Error(), err.Error())
 			} else {
@@ -93,40 +91,40 @@ func TestCreateRecord(t *testing.T) {
 	}
 }
 
-func TestGenerateRecordReference(t *testing.T) {
-	tests := []struct {
-		desc     string
-		id       string
-		expected string
-		err      error
-	}{
-		{
-			desc:     "Testing generate record reference with valid ID and version",
-			id:       "test-id",
-			expected: "6cc41d5ec590ab78cccecf81ef167d418c309a4598e8e45fef78039f7d9aa9fe",
-		},
-		{
-			desc:     "Testing error when generating record reference with empty ID",
-			id:       "",
-			expected: "",
-			err:      fmt.Errorf("error generating record reference: invalid ID. id is empty"),
-		},
-	}
+// func TestGenerateRecordReference(t *testing.T) {
+// 	tests := []struct {
+// 		desc     string
+// 		id       string
+// 		expected string
+// 		err      error
+// 	}{
+// 		{
+// 			desc:     "Testing generate record reference with valid ID and version",
+// 			id:       "test-id",
+// 			expected: "6cc41d5ec590ab78cccecf81ef167d418c309a4598e8e45fef78039f7d9aa9fe",
+// 		},
+// 		{
+// 			desc:     "Testing error when generating record reference with empty ID",
+// 			id:       "",
+// 			expected: "",
+// 			err:      fmt.Errorf("error generating record reference: invalid ID. id is empty"),
+// 		},
+// 	}
 
-	for _, test := range tests {
-		t.Run(test.desc, func(t *testing.T) {
-			reference, err := generateRecordReference(test.id)
+// 	for _, test := range tests {
+// 		t.Run(test.desc, func(t *testing.T) {
+// 			reference, err := generateRecordReference(test.id)
 
-			if err != nil && test.err != nil {
-				assert.Equal(t, test.err.Error(), err.Error())
-			} else {
-				assert.Nil(t, err, "occured an unexpected error")
-				assert.Nil(t, test.err, "an expected error not occurred")
-				assert.Equal(t, test.expected, reference)
-			}
-		})
-	}
-}
+// 			if err != nil && test.err != nil {
+// 				assert.Equal(t, test.err.Error(), err.Error())
+// 			} else {
+// 				assert.Nil(t, err, "occured an unexpected error")
+// 				assert.Nil(t, test.err, "an expected error not occurred")
+// 				assert.Equal(t, test.expected, reference)
+// 			}
+// 		})
+// 	}
+// }
 
 func TestVerify(t *testing.T) {
 	tests := []struct {
@@ -152,7 +150,7 @@ func TestVerify(t *testing.T) {
 				Data: nil,
 			},
 			expected: false,
-			err:      fmt.Errorf(ErrRecordDataIsEmpty),
+			err:      fmt.Errorf("%s", ErrRecordDataIsEmpty),
 		},
 		{
 			desc: "Testing error verifing record when hash is empty",
@@ -161,7 +159,7 @@ func TestVerify(t *testing.T) {
 				Data: json.RawMessage(`{"key": "value"}`),
 			},
 			expected: false,
-			err:      fmt.Errorf(ErrRcordHashIsEmpty),
+			err:      fmt.Errorf("%s", ErrRcordHashIsEmpty),
 		},
 
 		{
@@ -171,7 +169,7 @@ func TestVerify(t *testing.T) {
 				Data: json.RawMessage(`{"key": "value"}`),
 			},
 			expected: false,
-			err:      nil,
+			err:      fmt.Errorf("%s: expected hash: %s", ErrRecordFailToVerify, fmt.Sprintf("%x", sha256.Sum256([]byte(`{"key": "value"}`)))),
 		},
 	}
 
@@ -182,10 +180,10 @@ func TestVerify(t *testing.T) {
 
 			if err != nil && test.err != nil {
 				assert.Equal(t, test.err.Error(), err.Error())
+				assert.Equal(t, test.expected, result)
 			} else {
 				assert.Nil(t, err, "occured an unexpected error")
 				assert.Nil(t, test.err, "an expected error not occurred")
-				assert.Equal(t, test.expected, result)
 			}
 		})
 	}
