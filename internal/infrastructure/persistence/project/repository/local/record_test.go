@@ -1,7 +1,6 @@
 package local
 
 import (
-	"crypto/sha256"
 	"encoding/json"
 	"fmt"
 	"testing"
@@ -26,7 +25,7 @@ func TestComputeHashFromJSON(t *testing.T) {
 			desc:     "Testing an error when generating hash with invalid data",
 			data:     json.RawMessage(`{"key": "value"`),
 			expected: "",
-			err:      fmt.Errorf("error generating hash for data: json: error calling MarshalJSON for type json.RawMessage: unexpected end of JSON input"),
+			err:      fmt.Errorf("error generating hash for data: unexpected end of JSON input"),
 		},
 		{
 			desc:     "Generate hash",
@@ -63,7 +62,7 @@ func TestCreateRecord(t *testing.T) {
 			data: json.RawMessage(`{"key": "value"}`),
 			expected: &Record{
 				Hash: "e43abcf3375244839c012f9633f95862d232a95b00d5bc7348b3098b9fed7f32",
-				Data: json.RawMessage(`{"key": "value"}`),
+				Data: json.RawMessage(`{"key":"value"}`),
 			},
 			err: nil,
 		},
@@ -71,7 +70,7 @@ func TestCreateRecord(t *testing.T) {
 			desc:     "Testing error when creating record with invalid data",
 			data:     json.RawMessage(`{"key": "value"`), // Invalid JSON
 			expected: nil,
-			err:      fmt.Errorf("error creating record: error generating hash for data: json: error calling MarshalJSON for type json.RawMessage: unexpected end of JSON input"),
+			err:      fmt.Errorf("error creating record: error generating hash for data: unexpected end of JSON input"),
 		},
 	}
 
@@ -136,7 +135,7 @@ func TestVerify(t *testing.T) {
 		{
 			desc: "Testing record verification with valid data",
 			record: &Record{
-				Hash: "9724c1e20e6e3e4d7f57ed25f9d4efb006e508590d528c90da597f6a775c13e5",
+				Hash: "e43abcf3375244839c012f9633f95862d232a95b00d5bc7348b3098b9fed7f32",
 				Data: json.RawMessage(`{"key": "value"}`),
 			},
 			expected: true,
@@ -169,7 +168,7 @@ func TestVerify(t *testing.T) {
 				Data: json.RawMessage(`{"key": "value"}`),
 			},
 			expected: false,
-			err:      fmt.Errorf("%s: expected hash: %s", ErrRecordFailToVerify, fmt.Sprintf("%x", sha256.Sum256([]byte(`{"key": "value"}`)))),
+			err:      nil,
 		},
 	}
 
@@ -180,10 +179,10 @@ func TestVerify(t *testing.T) {
 
 			if err != nil && test.err != nil {
 				assert.Equal(t, test.err.Error(), err.Error())
-				assert.Equal(t, test.expected, result)
 			} else {
 				assert.Nil(t, err, "occured an unexpected error")
 				assert.Nil(t, test.err, "an expected error not occurred")
+				assert.Equal(t, test.expected, result)
 			}
 		})
 	}

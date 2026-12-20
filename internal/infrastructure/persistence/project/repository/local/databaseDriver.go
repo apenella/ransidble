@@ -2,10 +2,12 @@ package local
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
 	"path/filepath"
+	"sort"
 
 	"github.com/apenella/ransidble/internal/domain/core/entity"
 	"github.com/apenella/ransidble/internal/domain/ports/repository"
@@ -13,42 +15,44 @@ import (
 )
 
 const (
-	// ErrDatabasePathIsNotADirectory is the error message when the database path is not a directory.
-	ErrDatabasePathIsNotADirectory = "database path is not a directory"
-	// ErrDatabasePathMustExist is the error message when the database path must exist.
-	ErrDatabasePathMustExist = "database path must exist"
-	// ErrDatabasePathNotInitialized is the error message when the database path is not initialized.
-	ErrDatabasePathNotInitialized = "database path not initialized"
+	// ErrRepositoryPathIsNotADirectory is the error message when the repository path is not a directory.
+	ErrRepositoryPathIsNotADirectory = "repository path is not a directory"
+	// ErrRepositoryPathMustExist is the error message when the repository path must exist.
+	ErrRepositoryPathMustExist = "repository path must exist"
+	// ErrRepositoryPathNotInitialized is the error message when the repository path is not initialized.
+	ErrRepositoryPathNotInitialized = "repository path not initialized"
 	// ErrDataToWriteIsNotProvided is the error message when the data to write is not provided.
 	ErrDataToWriteIsNotProvided = "data to write is not provided"
 	// ErrExtractingProjectFromRecord is the error message when extracting the project from the record fails.
 	ErrExtractingProjectFromRecord = "error extracting project from record"
-	// ErrExtractingRecordFromDatabase is the error message when extracting the record from the database fails.
-	ErrExtractingRecordFromDatabase = "error extracting record from database"
+	// ErrExtractingRecordFromRepository is the error message when extracting the record from the repository fails.
+	ErrExtractingRecordFromRepository = "error extracting record from the repository"
 	// ErrFilesystemNotInitialized is the error message when the filesystem is not initialized.
 	ErrFilesystemNotInitialized = "filesystem not initialized"
-	// ErrIDIsNotProvided is the error message when the ID is required.
-	ErrIDIsNotProvided = "ID is not provided"
-	// ErrInitializingDatabase is the error message when initializing the database fails.
-	ErrInitializingDatabase = "error initializing database"
+	// ErrProjectIDIsNotProvided is the error message when the project ID is required.
+	ErrProjectIDIsNotProvided = "project ID is not provided"
+	// ErrInitializingRepository is the error message when initializing the repository fails.
+	ErrInitializingRepository = "error initializing repository"
 	// ErrInvalidRecordFormat is the error message when the record format is invalid.
 	ErrInvalidRecordFormat = "invalid record format"
 	// ErrInvalidRecordFormatIsDir is the error message when the record format is a directory.
 	ErrInvalidRecordFormatIsDir = "record format is a directory"
 	// ErrMarshalingDataToGenerateRecord is the error message when marshaling the data to write fails.
 	ErrMarshalingDataToGenerateRecord = "error marshaling data to generate the record"
-	// ErrMarshalingRecordToWrite is the error message when marshaling the record to write fails.
-	ErrMarshalingRecordToWrite = "error marshaling record to write"
-	// ErrOpeningFileToWriteRecord is the error message when opening the file to write the record fails.
-	ErrOpeningFileToWriteRecord = "error opening file to write record"
+	// ErrMarshalingRecordSetToWrite is the error message when marshaling the record-set to write fails.
+	ErrMarshalingRecordSetToWrite = "error marshaling record-set to write"
+	// ErrOpeningFileToWriteRecordSet is the error message when opening the file to write the record fails.
+	ErrOpeningFileToWriteRecordSet = "error opening file to write record-set"
 	// ErrProjectExists is the error message when the project already exists.
 	ErrProjectExists = "error project already exists"
 	// ErrReadingRecord is the error message when reading the record fails.
 	ErrReadingRecord = "error reading record"
 	// ErrReadingRecordNotFound is the error message when the record is not found.
 	ErrReadingRecordNotFound = "record not found"
-	// ErrReadingRecordsFromDatabase is the error message when reading the records from the database fails.
-	ErrReadingRecordsFromDatabase = "error reading records from database"
+	// ErrReadingRecordsFromREpository is the error message when reading the records from the repository fails.
+	ErrReadingRecordsFromREpository = "error reading records from repository"
+	// ErrReadingRecordSetFromRepository is the error message when reading the record-set from the repository fails.
+	ErrReadingRecordSetFromRepository = "error reading record-set from repository"
 	// ErrRemovingRecord is the error message when removing the record fails.
 	ErrRemovingRecord = "error removing record"
 	// ErrStoringProject is the error message when storing the project fails.
@@ -57,8 +61,20 @@ const (
 	ErrVerifyingRecord = "error verifying record"
 	// ErrVerifyingRecordInvalidHash is the error message when the record hash is invalid.
 	ErrVerifyingRecordInvalidHash = "record hash is invalid"
-	// ErrWritingRecord is the error message when writing the record fails.
-	ErrWritingRecord = "error writing record"
+	// ErrVerifyingRecordSet is the error message when verifying the record-set fails.
+	ErrVerifyingRecordSet = "error verifying record-set"
+	// ErrVerifyingRecordInvalidHash is the error message when the record hash is invalid.
+	ErrVerifyingRecordSetInvalidHash = "record-set hash is invalid"
+	// ErrWritingRecordSet is the error message when writing the record-set fails.
+	ErrWritingRecordSet = "error writing record-set"
+	// ErrStoreingRecordInRecordSet is the error message when storing the record in the record-set fails.
+	ErrStoreingRecordInRecordSet = "error storing record in record-set"
+	// ErrProjectVersionIsNotProvided is the error message when the project version is required.
+	ErrVersionIsNotProvided = "project version is not provided"
+	// ErrProjectVersionNotFound is the error message when the requested project version is not found in the record-set.
+	ErrProjectVersionNotFound = "project version not found"
+	// ErrVersionMismatch is the error message when the explicit version does not match project.Version.
+	ErrVersionMismatch = "project version does not match the provided version"
 )
 
 // DatabaseDriver is a struct that represents a local database to persist the projects references.
@@ -83,38 +99,160 @@ func NewDatabaseDriver(fs afero.Fs, path string, logger repository.Logger) *Data
 	}
 }
 
-// Find a project from the local database.
-func (db *DatabaseDriver) Find(id string) (*entity.Project, error) {
-	return db.read(id)
+// normalizeVersion returns the authoritative version for a store/find
+// operation: the explicit version when provided, otherwise the version
+// carried by project, otherwise entity.FallbackVersion.
+func normalizeVersion(version string, project *entity.Project) string {
+	var normalized string
+
+	normalized = version
+	if normalized == "" && project != nil {
+		normalized = project.Version
+	}
+	if normalized == "" {
+		normalized = entity.FallbackVersion
+	}
+
+	return normalized
 }
 
-// FindAll reads all projects from the local database.
-func (db *DatabaseDriver) FindAll() ([]*entity.Project, error) {
-	return db.readAll()
-}
+// projectFromRecord extracts the project stored in record and stamps it
+// with version (the record-set key, which is authoritative on read, so
+// legacy records stored without a version field still report one).
+func (db *DatabaseDriver) projectFromRecord(version string, record *Record) (*entity.Project, error) {
+	var project *entity.Project
+	var err error
 
-// Store stores a project in the local database.
-func (db *DatabaseDriver) Store(id string, data *entity.Project) error {
-	return db.write(id, data)
-}
+	if record == nil {
+		return nil, fmt.Errorf("%s: %s %s", ErrReadingRecord, ErrProjectVersionNotFound, version)
+	}
 
-// SafeStore stores a project in the local database.
-func (db *DatabaseDriver) SafeStore(id string, data *entity.Project) error {
-
-	exists, err := db.exists(id)
-
+	project, err = record.Project()
 	if err != nil {
-		return fmt.Errorf("%s: %s", ErrStoringProject, err.Error())
+		return nil, fmt.Errorf("%s: %w", ErrExtractingProjectFromRecord, err)
 	}
 
-	if exists {
-		return fmt.Errorf("%s: %s %s", ErrStoringProject, id, ErrProjectExists)
-	}
+	project.Version = version
 
-	return db.write(id, data)
+	return project, nil
 }
 
-// Delete deletes a project from the local database.
+// Find a project from the local database. It returns the
+// entity.FallbackVersion ("latest") version for backwards compatibility;
+// use FindVersion to retrieve a specific version.
+func (db *DatabaseDriver) Find(id string) (*entity.Project, error) {
+	return db.FindVersion(id, entity.FallbackVersion)
+}
+
+// FindV2 return a list with all the versions of a project from the local
+// database, sorted by version.
+func (db *DatabaseDriver) FindV2(id string) ([]*entity.Project, error) {
+	var rs *RecordSet
+	var err error
+	var versions []string
+	var list []*entity.Project
+	var project *entity.Project
+
+	rs, err = db.readV2(id)
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", ErrReadingRecord, err)
+	}
+
+	for version := range rs.Items {
+		versions = append(versions, version)
+	}
+	sort.Strings(versions)
+
+	list = make([]*entity.Project, 0, len(versions))
+	for _, version := range versions {
+		project, err = db.projectFromRecord(version, rs.Items[version])
+		if err != nil {
+			return nil, fmt.Errorf("%s: %s %s: %w", ErrReadingRecord, id, version, err)
+		}
+		list = append(list, project)
+	}
+
+	return list, nil
+}
+
+// FindVersion return a project with a specific version from the local
+// database. An empty version means entity.FallbackVersion ("latest").
+func (db *DatabaseDriver) FindVersion(id, version string) (*entity.Project, error) {
+	var rs *RecordSet
+	var err error
+	var record *Record
+	var ok bool
+
+	version = normalizeVersion(version, nil)
+
+	rs, err = db.readV2(id)
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", ErrReadingRecord, err)
+	}
+
+	record, ok = rs.Items[version]
+	if !ok {
+		return nil, fmt.Errorf("%s: %s %s: %s", ErrReadingRecord, ErrProjectVersionNotFound, version, id)
+	}
+
+	return db.projectFromRecord(version, record)
+}
+
+// FindAll reads all projects (every version of every project) from the
+// local database, sorted by name and version.
+func (db *DatabaseDriver) FindAll() ([]*entity.Project, error) {
+	return db.readAllV2()
+}
+
+// Store stores a project version in the local database, overwriting any
+// existing record for that (id, version). The explicit version is
+// authoritative; an empty version falls back to project.Version and then
+// to entity.FallbackVersion. project.Version is synced to it.
+func (db *DatabaseDriver) Store(id, version string, data *entity.Project) error {
+	return db.writeV2(id, version, data)
+}
+
+// SafeStore stores a project version in the local database only if that
+// exact (id, version) does not exist yet; other versions of the same
+// project are not affected.
+func (db *DatabaseDriver) SafeStore(id, version string, data *entity.Project) error {
+	var rs *RecordSet
+	var err error
+
+	version = normalizeVersion(version, data)
+
+	if data != nil && data.Version != "" && data.Version != version {
+		return fmt.Errorf("%s: %s: %s: %s", ErrStoringProject, ErrVersionMismatch, id, version)
+	}
+
+	rs, err = db.readV2(id)
+	if err != nil {
+		if _, ok := err.(*RecordSetNotFoundError); ok {
+			return db.writeV2(id, version, data)
+		}
+		// readV2 wraps not-found errors from FindVersion-style calls; treat a
+		// directly typed error as "no record-set yet" as well.
+		var notFound *RecordSetNotFoundError
+		if errorsAsRecordSetNotFound(err, &notFound) {
+			return db.writeV2(id, version, data)
+		}
+		return fmt.Errorf("%s: %w", ErrStoringProject, err)
+	}
+
+	if _, exists := rs.Items[version]; exists {
+		return fmt.Errorf("%s: %s %s: %s", ErrStoringProject, id, version, ErrProjectExists)
+	}
+
+	return db.writeV2(id, version, data)
+}
+
+// errorsAsRecordSetNotFound reports whether err wraps a *RecordSetNotFoundError.
+func errorsAsRecordSetNotFound(err error, target **RecordSetNotFoundError) bool {
+	return errors.As(err, target)
+}
+
+// Delete deletes a project (the whole record-set, i.e. all of its
+// versions) from the local database.
 func (db *DatabaseDriver) Delete(id string) error {
 	return db.remove(id)
 }
@@ -134,13 +272,13 @@ func (db *DatabaseDriver) Initialize() error {
 
 	if db.path == "" {
 		db.logger.Error(
-			ErrDatabasePathNotInitialized,
+			ErrRepositoryPathNotInitialized,
 			map[string]interface{}{
 				"component": "DatabaseDriver.initialize",
 				"package":   packageName,
 			},
 		)
-		return fmt.Errorf("%s", ErrDatabasePathNotInitialized)
+		return fmt.Errorf("%s", ErrRepositoryPathNotInitialized)
 	}
 
 	info, err := db.fs.Stat(db.path)
@@ -158,76 +296,78 @@ func (db *DatabaseDriver) Initialize() error {
 			errMkdir := db.fs.MkdirAll(db.path, 0755)
 			if errMkdir != nil {
 				db.logger.Error(
-					fmt.Sprintf("%s: %s", ErrInitializingDatabase, errMkdir.Error()),
+					fmt.Sprintf("%s: %s", ErrInitializingRepository, errMkdir.Error()),
 					map[string]interface{}{
 						"component": "DatabaseDriver.initialize",
 						"package":   packageName,
 						"path":      db.path,
 					},
 				)
-				return fmt.Errorf("%s: %w", ErrInitializingDatabase, errMkdir)
+				return fmt.Errorf("%s: %w", ErrInitializingRepository, errMkdir)
 			}
 			return nil
 		}
 		db.logger.Error(
-			fmt.Sprintf("%s: %s", ErrInitializingDatabase, err.Error()),
+			fmt.Sprintf("%s: %s", ErrInitializingRepository, err.Error()),
 			map[string]interface{}{
 				"component": "DatabaseDriver.initialize",
 				"package":   packageName,
 				"path":      db.path,
 			},
 		)
-		return fmt.Errorf("%s: %w", ErrInitializingDatabase, err)
+		return fmt.Errorf("%s: %w", ErrInitializingRepository, err)
 	}
 
 	// ensure the database path is a directory otherwise it cannot be used as a database
 	if !info.IsDir() {
 		db.logger.Error(
-			fmt.Sprintf("%s: %s", ErrInitializingDatabase, ErrDatabasePathIsNotADirectory),
+			fmt.Sprintf("%s: %s", ErrInitializingRepository, ErrRepositoryPathIsNotADirectory),
 			map[string]interface{}{
 				"component": "DatabaseDriver.initialize",
 				"package":   packageName,
 				"path":      db.path,
 			},
 		)
-		return fmt.Errorf("%s: %w", ErrInitializingDatabase, fmt.Errorf("%s", ErrDatabasePathIsNotADirectory))
+		return fmt.Errorf("%s: %w", ErrInitializingRepository, fmt.Errorf("%s", ErrRepositoryPathIsNotADirectory))
 	}
 
 	return nil
 }
 
+//
 // Private methods to manage the local database
+//
 
-// Read a project from the local database.
-func (db *DatabaseDriver) read(id string) (*entity.Project, error) {
-
+// read return a record set from the repository
+func (db *DatabaseDriver) readV2(projectID string) (*RecordSet, error) {
 	var err error
-	var recordContent []byte
-	var recordFile afero.File
-	var recordFileInfo os.FileInfo
-	var project *entity.Project
-	var record *Record
-	var verifiedRecord bool
+	var recordSetContent []byte
+	var recordSetFile afero.File
+	var recordSetFileInfo os.FileInfo
+	var recordSet *RecordSet
+	// var record *Record
+	var verifiedRecordSet bool
 
-	if id == "" {
+	if projectID == "" {
+		msg := fmt.Sprintf("%s: %s", ErrReadingRecord, ErrProjectIDIsNotProvided)
 		db.logger.Error(
-			ErrIDIsNotProvided,
+			msg,
 			map[string]interface{}{
 				"component": "DatabaseDriver.read",
 				"package":   packageName,
 			},
 		)
 
-		return nil, fmt.Errorf("%s", ErrIDIsNotProvided)
+		return nil, fmt.Errorf("%s", msg)
 	}
 
 	if db.fs == nil {
 		db.logger.Error(
 			ErrFilesystemNotInitialized,
 			map[string]interface{}{
-				"component": "DatabaseDriver.read",
-				"package":   packageName,
-				"record_id": id,
+				"component":  "DatabaseDriver.read",
+				"package":    packageName,
+				"project_id": projectID,
 			},
 		)
 
@@ -236,158 +376,143 @@ func (db *DatabaseDriver) read(id string) (*entity.Project, error) {
 
 	if db.path == "" {
 		db.logger.Error(
-			ErrDatabasePathNotInitialized,
+			ErrRepositoryPathNotInitialized,
 			map[string]interface{}{
-				"component": "DatabaseDriver.read",
-				"package":   packageName,
-				"record_id": id,
+				"component":  "DatabaseDriver.read",
+				"package":    packageName,
+				"project_id": projectID,
 			},
 		)
 
-		return nil, fmt.Errorf("%s", ErrDatabasePathNotInitialized)
+		return nil, fmt.Errorf("%s", ErrRepositoryPathNotInitialized)
 	}
 
-	recordPath := filepath.Join(db.path, id)
+	recordSetPath := filepath.Join(db.path, projectID)
 
-	recordFileInfo, err = db.fs.Stat(recordPath)
+	recordSetFileInfo, err = db.fs.Stat(recordSetPath)
 	if err != nil {
 		if os.IsNotExist(err) {
 			msgErr := fmt.Sprintf("%s: %s: %s", ErrReadingRecord, ErrReadingRecordNotFound, err.Error())
 			db.logger.Error(
 				msgErr,
 				map[string]interface{}{
-					"component": "DatabaseDriver.read",
-					"package":   packageName,
-					"record_id": id,
+					"component":  "DatabaseDriver.read",
+					"package":    packageName,
+					"project_id": projectID,
 				},
 			)
 
-			return nil, fmt.Errorf("%s", msgErr)
+			return nil, NewRecordSetNotFoundError(fmt.Errorf("%s", msgErr))
 		}
 
 		msgErr := fmt.Sprintf("%s: %s", ErrReadingRecord, err.Error())
 		db.logger.Error(
 			msgErr,
 			map[string]interface{}{
-				"component": "DatabaseDriver.read",
-				"package":   packageName,
-				"record_id": id,
+				"component":  "DatabaseDriver.read",
+				"package":    packageName,
+				"project_id": projectID,
 			},
 		)
 
 		return nil, fmt.Errorf("%s", msgErr)
 	}
 
-	if recordFileInfo.IsDir() {
+	if recordSetFileInfo.IsDir() {
 		msgErr := fmt.Sprintf("%s: %s", ErrInvalidRecordFormat, ErrInvalidRecordFormatIsDir)
 		db.logger.Error(
 			msgErr,
 			map[string]interface{}{
-				"component": "DatabaseDriver.read",
-				"package":   packageName,
-				"record_id": id,
+				"component":  "DatabaseDriver.read",
+				"package":    packageName,
+				"project_id": projectID,
 			},
 		)
 
 		return nil, fmt.Errorf("%s", msgErr)
 	}
 
-	recordFile, err = db.fs.Open(recordPath)
+	recordSetFile, err = db.fs.Open(recordSetPath)
 	if err != nil {
 		msgErr := fmt.Sprintf("%s: %s", ErrReadingRecord, err.Error())
 		db.logger.Error(
 			msgErr,
 			map[string]interface{}{
-				"component": "DatabaseDriver.read",
-				"package":   packageName,
-				"record_id": id,
+				"component":  "DatabaseDriver.read",
+				"package":    packageName,
+				"project_id": projectID,
 			},
 		)
 
 		return nil, fmt.Errorf("%s", msgErr)
 	}
-	defer recordFile.Close()
+	defer recordSetFile.Close()
 
-	recordContent, err = io.ReadAll(recordFile)
+	recordSetContent, err = io.ReadAll(recordSetFile)
 	if err != nil {
 		msgErr := fmt.Sprintf("%s: %s", ErrReadingRecord, err.Error())
 		db.logger.Error(
 			msgErr,
 			map[string]interface{}{
-				"component": "DatabaseDriver.read",
-				"package":   packageName,
-				"record_id": id,
+				"component":  "DatabaseDriver.read",
+				"package":    packageName,
+				"project_id": projectID,
 			},
 		)
 
 		return nil, fmt.Errorf("%s", msgErr)
 	}
 
-	err = json.Unmarshal(recordContent, &record)
+	err = json.Unmarshal(recordSetContent, &recordSet)
 	if err != nil {
-		msgErr := fmt.Sprintf("%s: %s", ErrExtractingRecordFromDatabase, err.Error())
+		msgErr := fmt.Sprintf("%s: %s", ErrExtractingRecordFromRepository, err.Error())
 		db.logger.Error(
 			msgErr,
+
 			map[string]interface{}{
-				"component": "DatabaseDriver.read",
-				"package":   packageName,
-				"record_id": id,
+				"component":  "DatabaseDriver.read",
+				"package":    packageName,
+				"project_id": projectID,
 			},
 		)
 
 		return nil, fmt.Errorf("%s", msgErr)
 	}
 
-	verifiedRecord, err = record.Verify()
+	verifiedRecordSet, err = recordSet.Verify()
 	if err != nil {
-		msgErr := fmt.Sprintf("%s: %s", ErrVerifyingRecord, err.Error())
+		msgErr := fmt.Sprintf("%s: %s", ErrVerifyingRecordSet, err.Error())
 		db.logger.Error(
 			msgErr,
 			map[string]interface{}{
-				"component": "DatabaseDriver.Read",
-				"package":   packageName,
-				"record_id": id,
+				"component":  "DatabaseDriver.Read",
+				"package":    packageName,
+				"project_id": projectID,
 			},
 		)
 
 		return nil, fmt.Errorf("%s", msgErr)
 	}
 
-	if !verifiedRecord {
-		msgErr := fmt.Sprintf("%s: %s", ErrVerifyingRecord, ErrVerifyingRecordInvalidHash)
+	if !verifiedRecordSet {
+		msgErr := fmt.Sprintf("%s: %s", ErrVerifyingRecordSet, ErrVerifyingRecordSetInvalidHash)
 		db.logger.Error(
 			msgErr,
 			map[string]interface{}{
-				"component": "DatabaseDriver.Read",
-				"package":   packageName,
-				"record_id": id,
+				"component":  "DatabaseDriver.Read",
+				"package":    packageName,
+				"project_id": projectID,
 			},
 		)
 
 		return nil, fmt.Errorf("%s", msgErr)
 	}
 
-	err = json.Unmarshal(record.Data, &project)
-	if err != nil {
-		msgErr := fmt.Sprintf("%s: %s", ErrExtractingProjectFromRecord, err.Error())
-		db.logger.Error(
-			msgErr,
-			map[string]interface{}{
-				"component": "DatabaseDriver.Read",
-				"package":   packageName,
-				"record_id": id,
-			},
-		)
-
-		return nil, fmt.Errorf("%s", msgErr)
-	}
-
-	return project, nil
+	return recordSet, nil
 }
 
-// ReadAll reads all projects from the local database.
-func (db *DatabaseDriver) readAll() ([]*entity.Project, error) {
-
+// readAllV2 return a list of all the records from the record-set of the repository
+func (db *DatabaseDriver) readAllV2() ([]*entity.Project, error) {
 	var projectList []*entity.Project
 	var err error
 
@@ -395,7 +520,7 @@ func (db *DatabaseDriver) readAll() ([]*entity.Project, error) {
 		db.logger.Error(
 			ErrFilesystemNotInitialized,
 			map[string]interface{}{
-				"component": "DatabaseDriver.ReadAll",
+				"component": "DatabaseDriver.ReadAllV2",
 				"package":   packageName,
 			},
 		)
@@ -404,104 +529,161 @@ func (db *DatabaseDriver) readAll() ([]*entity.Project, error) {
 	}
 	if db.path == "" {
 		db.logger.Error(
-			ErrDatabasePathNotInitialized,
+			ErrRepositoryPathNotInitialized,
 			map[string]interface{}{
-				"component": "DatabaseDriver.ReadAll",
+				"component": "DatabaseDriver.ReadAllV2",
 				"package":   packageName,
 			},
 		)
 
-		return nil, fmt.Errorf("%s", ErrDatabasePathNotInitialized)
+		return nil, fmt.Errorf("%s", ErrRepositoryPathNotInitialized)
 	}
 
 	err = afero.Walk(db.fs, db.path, func(path string, info os.FileInfo, err error) error {
-		var project *entity.Project
+		var recordSet *RecordSet
 		var errIteration error
 
 		if err != nil {
+			recordID := ""
+			if info != nil {
+				recordID = info.Name()
+			}
 			db.logger.Error(
-				fmt.Sprintf("%s: %s", ErrReadingRecordsFromDatabase, err.Error()),
+				fmt.Sprintf("%s: %s", ErrReadingRecordsFromREpository, err.Error()),
 				map[string]interface{}{
-					"component": "DatabaseDriver.ReadAll",
+					"component": "DatabaseDriver.ReadAllV2",
 					"package":   packageName,
-					"record_id": info.Name(),
+					"record_id": recordID,
 				},
 			)
-			return fmt.Errorf("%s: %w", ErrReadingRecordsFromDatabase, err)
+			return fmt.Errorf("%s: %w", ErrReadingRecordsFromREpository, err)
 		}
 
 		if info.IsDir() {
 			db.logger.Debug(
 				fmt.Sprintf("%s: %s", ErrInvalidRecordFormat, ErrInvalidRecordFormatIsDir),
 				map[string]interface{}{
-					"component": "DatabaseDriver.ReadAll",
+					"component": "DatabaseDriver.ReadAllV2",
 					"package":   packageName,
 					"record_id": info.Name(),
 				},
 			)
+
+			// Intentionally continue to the next record if there is an error reading the current one, to avoid stopping the whole process due to a single error. The user can check the logs to see which records had issues and take action accordingly.
 			return nil
 		}
 
-		project, errIteration = db.read(info.Name())
+		recordSet, errIteration = db.readV2(info.Name())
 		if errIteration != nil {
 			db.logger.Error(
-				fmt.Sprintf("%s: %s", ErrReadingRecordsFromDatabase, errIteration.Error()),
+				fmt.Sprintf("%s: %s", ErrReadingRecordsFromREpository, errIteration.Error()),
 				map[string]interface{}{
-					"component": "DatabaseDriver.ReadAll",
+					"component": "DatabaseDriver.ReadAllV2",
 					"package":   packageName,
 					"record_id": info.Name(),
 				},
 			)
 
+			// Intentionally continue to the next record if there is an error reading the current one, to avoid stopping the whole process due to a single error. The user can check the logs to see which records had issues and take action accordingly.
 			return nil
 		}
 
-		projectList = append(projectList, project)
+		versions := make([]string, 0, len(recordSet.Items))
+		for version := range recordSet.Items {
+			versions = append(versions, version)
+		}
+		sort.Strings(versions)
+
+		for _, version := range versions {
+			record := recordSet.Items[version]
+			project, errProject := db.projectFromRecord(version, record)
+			if errProject != nil {
+				db.logger.Error(
+					fmt.Sprintf("%s: %s", ErrExtractingProjectFromRecord, errProject.Error()),
+					map[string]interface{}{
+						"component": "DatabaseDriver.ReadAllV2",
+						"package":   packageName,
+						"record_id": info.Name(),
+					},
+				)
+				continue
+			}
+
+			projectList = append(projectList, project)
+		}
 
 		return nil
 	})
 
 	if err != nil {
 		db.logger.Error(
-			ErrReadingRecordsFromDatabase,
+			ErrReadingRecordsFromREpository,
 			map[string]interface{}{
-				"component": "DatabaseDriver.ReadAll",
+				"component": "DatabaseDriver.ReadAllV2",
 				"package":   packageName,
 				"record_id": err.Error(),
 			},
 		)
-		return nil, fmt.Errorf("%s: %w", ErrReadingRecordsFromDatabase, err)
+		return nil, fmt.Errorf("%s: %w", ErrReadingRecordsFromREpository, err)
 	}
+
+	sort.Slice(projectList, func(i, j int) bool {
+		if projectList[i].Name != projectList[j].Name {
+			return projectList[i].Name < projectList[j].Name
+		}
+		return projectList[i].Version < projectList[j].Version
+	})
 
 	return projectList, nil
 }
 
 // Write a project to the local database.
-func (db *DatabaseDriver) write(id string, data *entity.Project) error {
+func (db *DatabaseDriver) writeV2(projectID, projectVersion string, project *entity.Project) error {
 
 	var err error
 	var record *Record
-	var recordFile afero.File
+	var recordSet *RecordSet
+	var recordSetFile afero.File
+	var recordSetContent []byte
 
-	if id == "" {
+	if projectID == "" {
 		db.logger.Error(
-			ErrIDIsNotProvided,
+			ErrProjectIDIsNotProvided,
 			map[string]interface{}{
 				"component": "DatabaseDriver.Write",
 				"package":   packageName,
 			},
 		)
 
-		return fmt.Errorf("%s", ErrIDIsNotProvided)
+		return fmt.Errorf("%s", ErrProjectIDIsNotProvided)
 	}
 
-	if data == nil {
+	projectVersion = normalizeVersion(projectVersion, project)
+	if project != nil && project.Version != "" && project.Version != projectVersion {
+		db.logger.Error(
+			fmt.Sprintf("%s: %s", ErrVersionMismatch, project.Version),
+			map[string]interface{}{
+				"component":       "DatabaseDriver.Write",
+				"package":         packageName,
+				"project_id":      projectID,
+				"project_version": projectVersion,
+			},
+		)
+
+		return fmt.Errorf("%s: %s: %s", ErrVersionMismatch, projectID, projectVersion)
+	}
+	if project != nil {
+		project.Version = projectVersion
+	}
+
+	if project == nil {
 		db.logger.Error(
 			ErrDataToWriteIsNotProvided,
 			map[string]interface{}{
-				"component": "DatabaseDriver.Write",
-				"record_id": id,
-				"package":   packageName,
+				"component":       "DatabaseDriver.Write",
+				"package":         packageName,
+				"project_id":      projectID,
+				"project_version": projectVersion,
 			},
 		)
 		return fmt.Errorf("%s", ErrDataToWriteIsNotProvided)
@@ -511,10 +693,10 @@ func (db *DatabaseDriver) write(id string, data *entity.Project) error {
 		db.logger.Error(
 			ErrFilesystemNotInitialized,
 			map[string]interface{}{
-				"component": "DatabaseDriver.Write",
-				"package":   packageName,
-				"project":   data,
-				"record_id": id,
+				"component":       "DatabaseDriver.Write",
+				"package":         packageName,
+				"project_id":      projectID,
+				"project_version": projectVersion,
 			},
 		)
 		return fmt.Errorf("%s", ErrFilesystemNotInitialized)
@@ -522,134 +704,175 @@ func (db *DatabaseDriver) write(id string, data *entity.Project) error {
 
 	if db.path == "" {
 		db.logger.Error(
-			ErrDatabasePathNotInitialized,
+			ErrRepositoryPathNotInitialized,
 			map[string]interface{}{
-				"component": "DatabaseDriver.Write",
-				"package":   packageName,
-				"project":   data,
-				"record_id": id,
+				"component":       "DatabaseDriver.Write",
+				"package":         packageName,
+				"project_data":    project,
+				"project_id":      projectID,
+				"project_version": projectVersion,
 			},
 		)
-		return fmt.Errorf("%s", ErrDatabasePathNotInitialized)
+		return fmt.Errorf("%s", ErrRepositoryPathNotInitialized)
 	}
 
 	_, err = db.fs.Stat(db.path)
 	if err != nil {
 		db.logger.Error(
-			fmt.Sprintf("%s: %s", ErrDatabasePathMustExist, err.Error()),
+			fmt.Sprintf("%s: %s", ErrRepositoryPathMustExist, err.Error()),
 			map[string]interface{}{
-				"component": "DatabaseDriver.Write",
-				"package":   packageName,
-				"path":      db.path,
-				"project":   data,
-				"record_id": id,
+				"component":       "DatabaseDriver.Write",
+				"package":         packageName,
+				"path":            db.path,
+				"project_version": projectVersion,
+				"record_id":       projectID,
 			},
 		)
-		return fmt.Errorf("%s: %w", ErrDatabasePathMustExist, err)
+		return fmt.Errorf("%s: %w", ErrRepositoryPathMustExist, err)
 	}
 
-	dataBytes, err := json.Marshal(data)
+	recordSet, err = db.readV2(projectID)
+	if err != nil {
+		if _, ok := err.(*RecordSetNotFoundError); ok {
+			recordSet = NewRecordSet()
+		} else {
+			msgErr := fmt.Sprintf("%s: %s", ErrReadingRecordSetFromRepository, err.Error())
+			db.logger.Error(
+				msgErr,
+				map[string]interface{}{
+					"component":       "DatabaseDriver.Write",
+					"package":         packageName,
+					"project_id":      projectID,
+					"project_version": projectVersion,
+				},
+			)
+			return fmt.Errorf("%s", msgErr)
+		}
+	}
+
+	projectDataBytes, err := json.Marshal(project)
 	if err != nil {
 		db.logger.Error(
 			fmt.Sprintf("%s: %s", ErrMarshalingDataToGenerateRecord, err.Error()),
 			map[string]interface{}{
-				"component": "DatabaseDriver.Write",
-				"package":   packageName,
-				"record_id": id,
-				"project":   data,
+				"component":       "DatabaseDriver.Write",
+				"package":         packageName,
+				"project_data":    project,
+				"project_version": projectVersion,
+				"project_id":      projectID,
 			},
 		)
 		return fmt.Errorf("%s: %w", ErrMarshalingDataToGenerateRecord, err)
 	}
 
-	record, err = CreateRecord(id, dataBytes)
+	record, err = CreateRecord(projectDataBytes)
 	if err != nil {
 		db.logger.Error(
 			fmt.Sprintf("%s: %s", ErrCreatingRecord, err.Error()),
 			map[string]interface{}{
-				"component": "DatabaseDriver.Write",
-				"package":   packageName,
-				"record_id": id,
-				"project":   data,
+				"component":       "DatabaseDriver.Write",
+				"package":         packageName,
+				"project_version": projectVersion,
+				"project_id":      projectID,
 			},
 		)
+		return fmt.Errorf("%s: %w", ErrCreatingRecord, err)
 	}
 
-	recordFile, err = db.fs.OpenFile(
-		filepath.Join(db.path, id),
+	err = recordSet.StoreRecord(projectVersion, record)
+	if err != nil {
+		db.logger.Error(
+			fmt.Sprintf("%s: %s", ErrStoreingRecordInRecordSet, err.Error()),
+			map[string]interface{}{
+				"component":       "DatabaseDriver.Write",
+				"package":         packageName,
+				"project_data":    project,
+				"project_version": projectVersion,
+				"project_id":      projectID,
+			},
+		)
+		return fmt.Errorf("%s: %w", ErrStoreingRecordInRecordSet, err)
+	}
+
+	recordSetContent, err = json.Marshal(recordSet)
+	if err != nil {
+		db.logger.Error(
+			fmt.Sprintf("%s: %s", ErrMarshalingRecordSetToWrite, err.Error()),
+			map[string]interface{}{
+				"component":       "DatabaseDriver.Write",
+				"package":         packageName,
+				"project_data":    project,
+				"project_version": projectVersion,
+				"project_id":      projectID,
+			},
+		)
+		return fmt.Errorf("%s: %w", ErrMarshalingRecordSetToWrite, err)
+	}
+
+	recordSetFile, err = db.fs.OpenFile(
+		filepath.Join(db.path, projectID),
 		os.O_RDWR|os.O_CREATE|os.O_TRUNC,
 		0644,
 	)
-
 	if err != nil {
 		db.logger.Error(
-			fmt.Sprintf("%s: %s", ErrOpeningFileToWriteRecord, err.Error()),
+			fmt.Sprintf("%s: %s", ErrOpeningFileToWriteRecordSet, err.Error()),
 			map[string]interface{}{
-				"component": "DatabaseDriver.Write",
-				"package":   packageName,
-				"record_id": id,
-				"project":   data,
+				"component":       "DatabaseDriver.Write",
+				"package":         packageName,
+				"project_data":    project,
+				"project_version": projectVersion,
+				"project_id":      projectID,
 			},
 		)
-		return fmt.Errorf("%s: %w", ErrOpeningFileToWriteRecord, err)
+		return fmt.Errorf("%s: %w", ErrOpeningFileToWriteRecordSet, err)
 	}
-	defer recordFile.Close()
+	defer recordSetFile.Close()
 
-	recordContent, err := json.Marshal(record)
+	_, err = recordSetFile.Write(recordSetContent)
 	if err != nil {
 		db.logger.Error(
-			fmt.Sprintf("%s: %s", ErrMarshalingRecordToWrite, err.Error()),
+			fmt.Sprintf("%s: %s", ErrWritingRecordSet, err.Error()),
 			map[string]interface{}{
-				"component": "DatabaseDriver.Write",
-				"package":   packageName,
-				"record_id": id,
-				"project":   data,
+				"component":       "DatabaseDriver.Write",
+				"package":         packageName,
+				"record_set_data": recordSet,
+				"project_version": projectVersion,
+				"project_id":      projectID,
 			},
 		)
-		return fmt.Errorf("%s: %w", ErrMarshalingRecordToWrite, err)
-	}
-	_, err = recordFile.Write(recordContent)
-	if err != nil {
-		db.logger.Error(
-			fmt.Sprintf("%s: %s", ErrWritingRecord, err.Error()),
-			map[string]interface{}{
-				"component": "DatabaseDriver.Write",
-				"package":   packageName,
-				"record_id": id,
-				"project":   data,
-			},
-		)
-		return fmt.Errorf("%s: %w", ErrWritingRecord, err)
+		return fmt.Errorf("%s: %w", ErrWritingRecordSet, err)
 	}
 
 	return nil
 }
 
 // Remove a project from the local database.
-func (db *DatabaseDriver) remove(id string) error {
+func (db *DatabaseDriver) remove(projectID string) error {
 	var reference string
 	var err error
 	var exists bool
 
-	if id == "" {
+	if projectID == "" {
 		db.logger.Error(
-			ErrIDIsNotProvided,
+			ErrProjectIDIsNotProvided,
 			map[string]interface{}{
-				"component": "DatabaseDriver.Remove",
-				"package":   packageName,
+				"component":  "DatabaseDriver.Remove",
+				"package":    packageName,
+				"project_id": projectID,
 			},
 		)
 
-		return fmt.Errorf("%s", ErrIDIsNotProvided)
+		return fmt.Errorf("%s", ErrProjectIDIsNotProvided)
 	}
 
 	if db.fs == nil {
 		db.logger.Error(
 			ErrFilesystemNotInitialized,
 			map[string]interface{}{
-				"component": "DatabaseDriver.Remove",
-				"package":   packageName,
-				"record_id": id,
+				"component":  "DatabaseDriver.Remove",
+				"package":    packageName,
+				"project_id": projectID,
 			},
 		)
 
@@ -658,25 +881,25 @@ func (db *DatabaseDriver) remove(id string) error {
 
 	if db.path == "" {
 		db.logger.Error(
-			ErrDatabasePathNotInitialized,
+			ErrRepositoryPathNotInitialized,
 			map[string]interface{}{
-				"component": "DatabaseDriver.Remove",
-				"package":   packageName,
-				"record_id": id,
+				"component":  "DatabaseDriver.Remove",
+				"package":    packageName,
+				"project_id": projectID,
 			},
 		)
-		return fmt.Errorf("%s", ErrDatabasePathNotInitialized)
+		return fmt.Errorf("%s", ErrRepositoryPathNotInitialized)
 
 	}
 
-	exists, err = db.exists(id)
+	exists, err = db.exists(projectID)
 	if !exists {
 		db.logger.Debug(
 			"Record could not be removed: not found",
 			map[string]interface{}{
-				"component": "DatabaseDriver.Remove",
-				"package":   packageName,
-				"record_id": id,
+				"component":  "DatabaseDriver.Remove",
+				"package":    packageName,
+				"project_id": projectID,
 			},
 		)
 		return nil
@@ -685,24 +908,24 @@ func (db *DatabaseDriver) remove(id string) error {
 		db.logger.Error(
 			fmt.Sprintf("%s: %s", ErrRemovingRecord, err.Error()),
 			map[string]interface{}{
-				"component": "DatabaseDriver.Remove",
-				"package":   packageName,
-				"record_id": id,
+				"component":  "DatabaseDriver.Remove",
+				"package":    packageName,
+				"project_id": projectID,
 			},
 		)
 
 		return fmt.Errorf("%s: %w", ErrRemovingRecord, err)
 	}
 
-	reference = filepath.Join(db.path, id)
+	reference = filepath.Join(db.path, projectID)
 	err = db.fs.Remove(reference)
 	if err != nil {
 		db.logger.Error(
 			fmt.Sprintf("%s: %s", ErrRemovingRecord, err.Error()),
 			map[string]interface{}{
-				"component": "DatabaseDriver.Remove",
-				"package":   packageName,
-				"record_id": id,
+				"component":  "DatabaseDriver.Remove",
+				"package":    packageName,
+				"project_id": projectID,
 			},
 		)
 
@@ -712,9 +935,9 @@ func (db *DatabaseDriver) remove(id string) error {
 	db.logger.Debug(
 		"Record removed",
 		map[string]interface{}{
-			"component": "DatabaseDriver.Remove",
-			"package":   packageName,
-			"record_id": id,
+			"component":  "DatabaseDriver.Remove",
+			"package":    packageName,
+			"project_id": projectID,
 		},
 	)
 
@@ -722,30 +945,30 @@ func (db *DatabaseDriver) remove(id string) error {
 }
 
 // Exists checks if a project exists in the local database.
-func (db *DatabaseDriver) exists(id string) (bool, error) {
+func (db *DatabaseDriver) exists(projectID string) (bool, error) {
 	var reference string
 	var err error
 
-	if id == "" {
+	if projectID == "" {
 		db.logger.Error(
-			ErrIDIsNotProvided,
+			ErrProjectIDIsNotProvided,
 			map[string]interface{}{
-				"component": "DatabaseDriver.Exists",
-				"package":   packageName,
-				"record_id": id,
+				"component":  "DatabaseDriver.Exists",
+				"package":    packageName,
+				"project_id": projectID,
 			},
 		)
 
-		return false, fmt.Errorf("%s", ErrIDIsNotProvided)
+		return false, fmt.Errorf("%s", ErrProjectIDIsNotProvided)
 	}
 
 	if db.fs == nil {
 		db.logger.Error(
 			ErrFilesystemNotInitialized,
 			map[string]interface{}{
-				"component": "DatabaseDriver.Exists",
-				"package":   packageName,
-				"record_id": id,
+				"component":  "DatabaseDriver.Exists",
+				"package":    packageName,
+				"project_id": projectID,
 			},
 		)
 		return false, fmt.Errorf("%s", ErrFilesystemNotInitialized)
@@ -753,26 +976,26 @@ func (db *DatabaseDriver) exists(id string) (bool, error) {
 
 	if db.path == "" {
 		db.logger.Error(
-			ErrDatabasePathNotInitialized,
+			ErrRepositoryPathNotInitialized,
 			map[string]interface{}{
-				"component": "DatabaseDriver.Exists",
-				"package":   packageName,
-				"record_id": id,
+				"component":  "DatabaseDriver.Exists",
+				"package":    packageName,
+				"project_id": projectID,
 			},
 		)
-		return false, fmt.Errorf("%s", ErrDatabasePathNotInitialized)
+		return false, fmt.Errorf("%s", ErrRepositoryPathNotInitialized)
 	}
 
-	reference = filepath.Join(db.path, id)
+	reference = filepath.Join(db.path, projectID)
 	_, err = db.fs.Stat(reference)
 	if err != nil {
 		if os.IsNotExist(err) {
 			db.logger.Debug(
 				ErrReadingRecordNotFound,
 				map[string]interface{}{
-					"component": "DatabaseDriver.Exists",
-					"package":   packageName,
-					"record_id": id,
+					"component":  "DatabaseDriver.Exists",
+					"package":    packageName,
+					"project_id": projectID,
 				},
 			)
 
@@ -782,9 +1005,9 @@ func (db *DatabaseDriver) exists(id string) (bool, error) {
 		db.logger.Error(
 			ErrReadingRecord,
 			map[string]interface{}{
-				"component": "DatabaseDriver.Exists",
-				"package":   packageName,
-				"record_id": id,
+				"component":  "DatabaseDriver.Exists",
+				"package":    packageName,
+				"project_id": projectID,
 			},
 		)
 

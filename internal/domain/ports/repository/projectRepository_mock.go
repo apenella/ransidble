@@ -32,6 +32,34 @@ func (m *MockProjectRepository) Find(id string) (*entity.Project, error) {
 	return project, args.Error(1)
 }
 
+// FindV2 mock method to find projects by ID
+func (m *MockProjectRepository) FindV2(id string) ([]*entity.Project, error) {
+	var project []*entity.Project
+	args := m.Called(id)
+
+	if args.Get(0) == nil {
+		project = nil
+	} else {
+		project = args.Get(0).([]*entity.Project)
+	}
+
+	return project, args.Error(1)
+}
+
+// FindVersion mock method to find a project by ID and version
+func (m *MockProjectRepository) FindVersion(id, version string) (*entity.Project, error) {
+	var project *entity.Project
+	args := m.Called(id, version)
+
+	if args.Get(0) == nil {
+		project = nil
+	} else {
+		project = args.Get(0).(*entity.Project)
+	}
+
+	return project, args.Error(1)
+}
+
 // FindAll mock method to find all projects
 func (m *MockProjectRepository) FindAll() ([]*entity.Project, error) {
 	var projects []*entity.Project
@@ -47,9 +75,15 @@ func (m *MockProjectRepository) FindAll() ([]*entity.Project, error) {
 	return projects, args.Error(1)
 }
 
-// SafeStore mock method to store a project
-func (m *MockProjectRepository) SafeStore(id string, project *entity.Project) error {
-	args := m.Called(id, project)
+// Store mock method to store a project version
+func (m *MockProjectRepository) Store(id, version string, project *entity.Project) error {
+	args := m.Called(id, version, project)
+	return args.Error(0)
+}
+
+// SafeStore mock method to store a project version if it does not exist yet
+func (m *MockProjectRepository) SafeStore(id, version string, project *entity.Project) error {
+	args := m.Called(id, version, project)
 	return args.Error(0)
 }
 

@@ -56,6 +56,7 @@ func TestCreateProjectService_Create(t *testing.T) {
 				service.repository.(*repository.MockProjectRepository).On(
 					"SafeStore",
 					"project-id",
+					"v1.0.0",
 					&entity.Project{
 						Name:      "project-id",
 						Version:   "v1.0.0",
@@ -108,6 +109,7 @@ func TestCreateProjectService_Create(t *testing.T) {
 				service.repository.(*repository.MockProjectRepository).On(
 					"SafeStore",
 					"project-id",
+					"",
 					&entity.Project{
 						Name:      "project-id",
 						Version:   "latest",
@@ -329,6 +331,7 @@ func TestCreateProjectService_Create(t *testing.T) {
 				service.repository.(*repository.MockProjectRepository).On(
 					"SafeStore",
 					"project-id",
+					"",
 					&entity.Project{
 						Format:    "targz",
 						Name:      "project-id",
@@ -365,6 +368,7 @@ func TestCreateProjectService_Create(t *testing.T) {
 				service.repository.(*repository.MockProjectRepository).On(
 					"SafeStore",
 					"project-id",
+					"",
 					&entity.Project{
 						Format:    "targz",
 						Name:      "project-id",

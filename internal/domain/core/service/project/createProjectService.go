@@ -159,7 +159,7 @@ func (s *CreateProjectService) Create(format string, storage string, projectID s
 	reference := fmt.Sprintf("%s.%s", projectID, extension)
 
 	project := entity.NewProject(projectID, projectVersion, reference, format, storage)
-	err = s.repository.SafeStore(projectID, project)
+	err = s.repository.SafeStore(projectID, projectVersion, project)
 	if err != nil {
 		s.logger.Error(fmt.Sprintf("%s: %s", ErrStoringProject, err.Error()), map[string]interface{}{
 			"component":       "CreateProjectService.Create",

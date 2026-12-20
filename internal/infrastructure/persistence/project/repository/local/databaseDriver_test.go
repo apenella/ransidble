@@ -1,10 +1,12 @@
 package local
 
 import (
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/apenella/ransidble/internal/domain/core/entity"
 	"github.com/apenella/ransidble/internal/infrastructure/logger"
@@ -13,9 +15,8 @@ import (
 )
 
 func TestFind(t *testing.T) {
-
-	databasePath := filepath.Join("fixtures", "persistence-project-database-local", "read")
-
+	// Arrange
+	databasePath := filepath.Join("fixtures", "persistence-project-repository-database-local", "record-set", "read")
 	fs := afero.NewCopyOnWriteFs(
 		afero.NewReadOnlyFs(
 			afero.NewBasePathFs(afero.NewOsFs(), "../../../../../../test"),
@@ -23,40 +24,213 @@ func TestFind(t *testing.T) {
 		afero.NewMemMapFs(),
 	)
 
-	recordGoodReference := "57b44cfa498dee3ead824dd01a895d68807974dbe63db347e4bfda89732ebdfc"
-
 	tests := []struct {
 		desc     string
 		id       string
 		driver   *DatabaseDriver
 		expected *entity.Project
-		err      error
+		err      string
 	}{
 		{
-			desc:   "Testing finding a valid project from the database",
-			id:     recordGoodReference,
+			desc:   "Testing finding a valid project returns the latest version",
+			id:     "project",
 			driver: NewDatabaseDriver(fs, databasePath, logger.NewFakeLogger()),
 			expected: &entity.Project{
 				Format:    "plain",
 				Name:      "project-1",
 				Reference: "test/projects/project-1",
 				Storage:   "local",
+				Version:   "latest",
 			},
-			err: nil,
+		},
+		{
+			desc:     "Testing error finding a project that does not exist",
+			id:       "notfound",
+			driver:   NewDatabaseDriver(fs, databasePath, logger.NewFakeLogger()),
+			expected: nil,
+			err:      ErrReadingRecordNotFound,
+		},
+		{
+			desc:     "Testing error finding a project when id is not provided",
+			id:       "",
+			driver:   NewDatabaseDriver(fs, databasePath, logger.NewFakeLogger()),
+			expected: nil,
+			err:      ErrProjectIDIsNotProvided,
+		},
+		{
+			desc:     "Testing error finding a project when filesystem is not initialized",
+			id:       "project",
+			driver:   NewDatabaseDriver(nil, databasePath, logger.NewFakeLogger()),
+			expected: nil,
+			err:      ErrFilesystemNotInitialized,
+		},
+		{
+			desc:     "Testing error finding a project when database path is not initialized",
+			id:       "project",
+			driver:   NewDatabaseDriver(fs, "", logger.NewFakeLogger()),
+			expected: nil,
+			err:      ErrRepositoryPathNotInitialized,
 		},
 	}
-
 	for _, test := range tests {
 		t.Run(test.desc, func(t *testing.T) {
+			// Act
 			result, err := test.driver.Find(test.id)
-			assert.Equal(t, test.expected, result)
-			assert.Equal(t, test.err, err)
+
+			// Assert
+			if test.err != "" {
+				assert.Error(t, err)
+				assert.Contains(t, err.Error(), test.err)
+				assert.Nil(t, result)
+			} else {
+				assert.NoError(t, err)
+				assert.Equal(t, test.expected, result)
+			}
+		})
+	}
+}
+
+func TestFindV2(t *testing.T) {
+	// Arrange
+	databasePath := filepath.Join("fixtures", "persistence-project-repository-database-local", "record-set", "read")
+	fs := afero.NewCopyOnWriteFs(
+		afero.NewReadOnlyFs(
+			afero.NewBasePathFs(afero.NewOsFs(), "../../../../../../test"),
+		),
+		afero.NewMemMapFs(),
+	)
+
+	tests := []struct {
+		desc     string
+		id       string
+		driver   *DatabaseDriver
+		expected []*entity.Project
+		err      string
+	}{
+		{
+			desc:   "Testing finding all versions of a project sorted by version",
+			id:     "project",
+			driver: NewDatabaseDriver(fs, databasePath, logger.NewFakeLogger()),
+			expected: []*entity.Project{
+				{Format: "plain", Name: "project-1", Reference: "test/projects/project-1", Storage: "local", Version: "latest"},
+				{Format: "plain", Name: "project-1", Reference: "test/projects/project-1", Storage: "local", Version: "v1.0.0"},
+			},
+		},
+		{
+			desc:     "Testing error finding versions of a project that does not exist",
+			id:       "notfound",
+			driver:   NewDatabaseDriver(fs, databasePath, logger.NewFakeLogger()),
+			expected: nil,
+			err:      ErrReadingRecordNotFound,
+		},
+		{
+			desc:     "Testing error finding versions when id is not provided",
+			id:       "",
+			driver:   NewDatabaseDriver(fs, databasePath, logger.NewFakeLogger()),
+			expected: nil,
+			err:      ErrProjectIDIsNotProvided,
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.desc, func(t *testing.T) {
+			// Act
+			result, err := test.driver.FindV2(test.id)
+
+			// Assert
+			if test.err != "" {
+				assert.Error(t, err)
+				assert.Contains(t, err.Error(), test.err)
+				assert.Nil(t, result)
+			} else {
+				assert.NoError(t, err)
+				assert.Equal(t, test.expected, result)
+			}
+		})
+	}
+}
+
+func TestFindVersion(t *testing.T) {
+	// Arrange
+	databasePath := filepath.Join("fixtures", "persistence-project-repository-database-local", "record-set", "read")
+	fs := afero.NewCopyOnWriteFs(
+		afero.NewReadOnlyFs(
+			afero.NewBasePathFs(afero.NewOsFs(), "../../../../../../test"),
+		),
+		afero.NewMemMapFs(),
+	)
+
+	tests := []struct {
+		desc     string
+		id       string
+		version  string
+		driver   *DatabaseDriver
+		expected *entity.Project
+		err      string
+	}{
+		{
+			desc:    "Testing finding a specific version of a project",
+			id:      "project",
+			version: "v1.0.0",
+			driver:  NewDatabaseDriver(fs, databasePath, logger.NewFakeLogger()),
+			expected: &entity.Project{
+				Format:    "plain",
+				Name:      "project-1",
+				Reference: "test/projects/project-1",
+				Storage:   "local",
+				Version:   "v1.0.0",
+			},
+		},
+		{
+			desc:    "Testing finding a project with empty version returns latest",
+			id:      "project",
+			version: "",
+			driver:  NewDatabaseDriver(fs, databasePath, logger.NewFakeLogger()),
+			expected: &entity.Project{
+				Format:    "plain",
+				Name:      "project-1",
+				Reference: "test/projects/project-1",
+				Storage:   "local",
+				Version:   "latest",
+			},
+		},
+		{
+			desc:     "Testing error finding a version that does not exist does not panic",
+			id:       "project",
+			version:  "v9.9.9",
+			driver:   NewDatabaseDriver(fs, databasePath, logger.NewFakeLogger()),
+			expected: nil,
+			err:      ErrProjectVersionNotFound,
+		},
+		{
+			desc:     "Testing error finding a version of a project that does not exist",
+			id:       "notfound",
+			version:  "v1.0.0",
+			driver:   NewDatabaseDriver(fs, databasePath, logger.NewFakeLogger()),
+			expected: nil,
+			err:      ErrReadingRecordNotFound,
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.desc, func(t *testing.T) {
+			// Act
+			result, err := test.driver.FindVersion(test.id, test.version)
+
+			// Assert
+			if test.err != "" {
+				assert.Error(t, err)
+				assert.Contains(t, err.Error(), test.err)
+				assert.Nil(t, result)
+			} else {
+				assert.NoError(t, err)
+				assert.Equal(t, test.expected, result)
+			}
 		})
 	}
 }
 
 func TestFindAll(t *testing.T) {
-	databasePath := filepath.Join("fixtures", "persistence-project-database-local", "read-all", "valid")
+	// Arrange
+	databasePath := filepath.Join("fixtures", "persistence-project-repository-database-local", "record-set", "read-all")
 	fs := afero.NewCopyOnWriteFs(
 		afero.NewReadOnlyFs(
 			afero.NewBasePathFs(afero.NewOsFs(), "../../../../../../test"),
@@ -68,100 +242,141 @@ func TestFindAll(t *testing.T) {
 		desc     string
 		driver   *DatabaseDriver
 		expected []*entity.Project
-		err      error
+		err      string
 	}{
 		{
-			desc:   "Testing reading all projects from the database",
+			desc:   "Testing reading all projects and versions from the database sorted by name and version",
 			driver: NewDatabaseDriver(fs, databasePath, logger.NewFakeLogger()),
 			expected: []*entity.Project{
-				{
-					Format:    "plain",
-					Name:      "project-1",
-					Reference: "project-1",
-					Storage:   "local",
-				},
-				{
-					Format:    "plain",
-					Name:      "project-2",
-					Reference: "project-2",
-					Storage:   "local",
-				},
-				{
-					Format:    "plain",
-					Name:      "project-3",
-					Reference: "project-3",
-					Storage:   "local",
-				},
+				{Name: "project-1", Reference: "test/projects/project-1", Format: "plain", Storage: "local", Version: "latest"},
+				{Name: "project-1", Reference: "test/projects/project-1", Format: "plain", Storage: "local", Version: "v1.0.0"},
+				{Name: "project-2", Reference: "test/projects/project-2", Format: "plain", Storage: "local", Version: "latest"},
+				{Name: "project-2", Reference: "test/projects/project-2", Format: "plain", Storage: "local", Version: "v1.0.0"},
 			},
-			err: nil,
+		},
+		{
+			desc:     "Testing error reading all projects when filesystem is not initialized",
+			driver:   NewDatabaseDriver(nil, databasePath, logger.NewFakeLogger()),
+			expected: nil,
+			err:      ErrFilesystemNotInitialized,
+		},
+		{
+			desc:     "Testing error reading all projects when database path is not initialized",
+			driver:   NewDatabaseDriver(fs, "", logger.NewFakeLogger()),
+			expected: nil,
+			err:      ErrRepositoryPathNotInitialized,
 		},
 	}
-
 	for _, test := range tests {
 		t.Run(test.desc, func(t *testing.T) {
+			// Act
 			result, err := test.driver.FindAll()
 
-			assert.Equal(t, len(test.expected), len(result))
-			assert.Equal(t, test.err, err)
+			// Assert
+			if test.err != "" {
+				assert.Error(t, err)
+				assert.Contains(t, err.Error(), test.err)
+				assert.Nil(t, result)
+			} else {
+				assert.NoError(t, err)
+				assert.Equal(t, test.expected, result)
+			}
 		})
 	}
 }
 
-func TestStore(t *testing.T) {
-	databasePath := filepath.Join("fixtures", "persistence-project-database-local")
-	fs := afero.NewCopyOnWriteFs(
-		afero.NewReadOnlyFs(
-			afero.NewBasePathFs(afero.NewOsFs(), "../../../../../../test"),
-		),
-		afero.NewMemMapFs(),
-	)
+// newMemDriver returns a driver backed by a fresh in-memory filesystem
+// with the repository directory already created (writeV2 requires it).
+func newMemDriver(t *testing.T) *DatabaseDriver {
+	t.Helper()
+	fs := afero.NewMemMapFs()
+	assert.NoError(t, afero.NewBasePathFs(fs, "/").MkdirAll("/repository", os.ModePerm))
+	return NewDatabaseDriver(fs, "/repository", logger.NewFakeLogger())
+}
 
+func TestStore(t *testing.T) {
 	tests := []struct {
-		desc       string
-		id         string
-		data       *entity.Project
-		driver     *DatabaseDriver
-		assertFunc func(*testing.T, *DatabaseDriver)
-		err        error
+		desc     string
+		id       string
+		version  string
+		data     *entity.Project
+		assertFn func(*testing.T, *DatabaseDriver, string, string)
+		err      string
 	}{
 		{
-			desc: "Testing store a valid project",
-			id:   "project-2",
-			data: &entity.Project{
-				Name:      "project-2",
-				Reference: "project-2",
-				Format:    "plain",
-				Storage:   "local",
+			desc:    "Testing storing a valid project version and reading it back",
+			id:      "project-1",
+			version: "v1.0.0",
+			data:    &entity.Project{Name: "project-1", Reference: "project-1.tar.gz", Format: "targz", Storage: "local"},
+			assertFn: func(t *testing.T, driver *DatabaseDriver, id, version string) {
+				project, err := driver.FindVersion(id, version)
+				assert.NoError(t, err)
+				assert.Equal(t, &entity.Project{Name: "project-1", Reference: "project-1.tar.gz", Format: "targz", Storage: "local", Version: "v1.0.0"}, project)
+				assert.Equal(t, "v1.0.0", project.Version)
 			},
-			driver: NewDatabaseDriver(fs, databasePath, logger.NewFakeLogger()),
-			assertFunc: func(t *testing.T, driver *DatabaseDriver) {
-				_, err := driver.fs.Stat(filepath.Join(databasePath, "project-2"))
-				assert.Nil(t, err, "unexpected error when checking stored file")
-				expected := &entity.Project{
-					Name:      "project-2",
-					Reference: "project-2",
-					Format:    "plain",
-					Storage:   "local",
-				}
-				project, err := driver.read("project-2")
-				assert.Nil(t, err, "unexpected error when reading project")
-				assert.Equal(t, expected, project)
+		},
+		{
+			desc:    "Testing storing with empty version defaults to latest",
+			id:      "project-1",
+			version: "",
+			data:    &entity.Project{Name: "project-1", Reference: "project-1", Format: "plain", Storage: "local"},
+			assertFn: func(t *testing.T, driver *DatabaseDriver, id, version string) {
+				project, err := driver.Find(id)
+				assert.NoError(t, err)
+				assert.Equal(t, "latest", project.Version)
 			},
-			err: nil,
+		},
+		{
+			desc:    "Testing storing a second version keeps the first one",
+			id:      "project-1",
+			version: "v2.0.0",
+			data:    &entity.Project{Name: "project-1", Reference: "p2", Format: "plain", Storage: "local"},
+			assertFn: func(t *testing.T, driver *DatabaseDriver, id, version string) {
+				// Arrange a first version, then Act is repeated by hand below via Store
+				assert.NoError(t, driver.Store(id, "v1.0.0", &entity.Project{Name: "project-1", Reference: "p1", Format: "plain", Storage: "local"}))
+				versions, err := driver.FindV2(id)
+				assert.NoError(t, err)
+				assert.Len(t, versions, 2)
+			},
+		},
+		{
+			desc:    "Testing error storing when id is not provided",
+			id:      "",
+			version: "v1.0.0",
+			data:    &entity.Project{Name: "project-1"},
+			err:     ErrProjectIDIsNotProvided,
+		},
+		{
+			desc:    "Testing error storing when data is not provided",
+			id:      "project-1",
+			version: "v1.0.0",
+			data:    nil,
+			err:     ErrDataToWriteIsNotProvided,
+		},
+		{
+			desc:    "Testing error storing when explicit version mismatches project version",
+			id:      "project-1",
+			version: "v2.0.0",
+			data:    &entity.Project{Name: "project-1", Version: "v1.0.0"},
+			err:     ErrVersionMismatch,
 		},
 	}
-
 	for _, test := range tests {
 		t.Run(test.desc, func(t *testing.T) {
-			t.Log(test.desc)
-			err := test.driver.Store(test.id, test.data)
-			if err != nil && test.err != nil {
-				assert.Equal(t, test.err.Error(), err.Error())
+			// Arrange
+			driver := newMemDriver(t)
+
+			// Act
+			err := driver.Store(test.id, test.version, test.data)
+
+			// Assert
+			if test.err != "" {
+				assert.Error(t, err)
+				assert.Contains(t, err.Error(), test.err)
 			} else {
-				assert.Nil(t, err, "unexpected error occurred")
-				assert.Nil(t, test.err, "an expected error did not occur")
-				if test.assertFunc != nil {
-					test.assertFunc(t, test.driver)
+				assert.NoError(t, err)
+				if test.assertFn != nil {
+					test.assertFn(t, driver, test.id, test.version)
 				}
 			}
 		})
@@ -169,66 +384,186 @@ func TestStore(t *testing.T) {
 }
 
 func TestSafeStore(t *testing.T) {
-	databasePath := filepath.Join("fixtures", "persistence-project-database-local", "exists")
-
-	fs := afero.NewCopyOnWriteFs(
-		afero.NewReadOnlyFs(
-			afero.NewBasePathFs(afero.NewOsFs(), "../../../../../../test"),
-		),
-		afero.NewMemMapFs(),
-	)
-
 	tests := []struct {
-		desc       string
-		id         string
-		data       *entity.Project
-		driver     *DatabaseDriver
-		assertFunc func(*testing.T, *DatabaseDriver)
-		err        error
+		desc        string
+		id          string
+		version     string
+		data        *entity.Project
+		arrangeFunc func(*testing.T, *DatabaseDriver)
+		err         string
 	}{
 		{
-			desc: "Testing storing a valid project (does not exist)",
-			id:   "project-2",
-			data: &entity.Project{
-				Name:      "project-2",
-				Reference: "project-2",
-				Format:    "plain",
-				Storage:   "local",
-			},
-			driver: NewDatabaseDriver(fs, databasePath, logger.NewFakeLogger()),
-			assertFunc: func(t *testing.T, driver *DatabaseDriver) {
-				project, err := driver.read("project-2")
-				assert.Nil(t, err, "unexpected error when reading project")
-				expected := &entity.Project{
-					Name:      "project-2",
-					Reference: "project-2",
-					Format:    "plain",
-					Storage:   "local",
-				}
-				assert.Equal(t, expected, project)
-			},
-			err: nil,
+			desc:    "Testing safe storing a new project version",
+			id:      "project-1",
+			version: "v1.0.0",
+			data:    &entity.Project{Name: "project-1", Reference: "project-1", Format: "plain", Storage: "local"},
 		},
 		{
-			desc:       "Testing error when storing an existing project (already exists)",
-			id:         "project-1",
-			data:       &entity.Project{},
-			driver:     NewDatabaseDriver(fs, databasePath, logger.NewFakeLogger()),
-			assertFunc: nil,
-			err:        fmt.Errorf("%s: %s %s", ErrStoringProject, "project-1", ErrProjectExists),
+			desc:    "Testing error safe storing the same version twice",
+			id:      "project-1",
+			version: "v1.0.0",
+			data:    &entity.Project{Name: "project-1", Reference: "other", Format: "plain", Storage: "local"},
+			arrangeFunc: func(t *testing.T, driver *DatabaseDriver) {
+				assert.NoError(t, driver.Store("project-1", "v1.0.0", &entity.Project{Name: "project-1", Reference: "project-1", Format: "plain", Storage: "local"}))
+			},
+			err: ErrProjectExists,
+		},
+		{
+			desc:    "Testing safe storing a different version of an existing project succeeds",
+			id:      "project-1",
+			version: "v2.0.0",
+			data:    &entity.Project{Name: "project-1", Reference: "project-1", Format: "plain", Storage: "local"},
+			arrangeFunc: func(t *testing.T, driver *DatabaseDriver) {
+				assert.NoError(t, driver.Store("project-1", "v1.0.0", &entity.Project{Name: "project-1", Reference: "project-1", Format: "plain", Storage: "local"}))
+			},
+		},
+		{
+			desc:    "Testing error safe storing when data is not provided",
+			id:      "project-1",
+			version: "v1.0.0",
+			data:    nil,
+			err:     ErrDataToWriteIsNotProvided,
 		},
 	}
-
 	for _, test := range tests {
 		t.Run(test.desc, func(t *testing.T) {
-			err := test.driver.SafeStore(test.id, test.data)
-			if test.err != nil {
-				assert.NotNil(t, err, "expected error but got nil")
-				assert.Equal(t, test.err.Error(), err.Error())
+			// Arrange
+			driver := newMemDriver(t)
+			if test.arrangeFunc != nil {
+				test.arrangeFunc(t, driver)
+			}
+
+			// Act
+			err := driver.SafeStore(test.id, test.version, test.data)
+
+			// Assert
+			if test.err != "" {
+				assert.Error(t, err)
+				assert.Contains(t, err.Error(), test.err)
 			} else {
-				assert.Nil(t, err, "unexpected error occurred")
-				if test.assertFunc != nil {
-					test.assertFunc(t, test.driver)
+				assert.NoError(t, err)
+				project, errFind := driver.FindVersion(test.id, test.version)
+				assert.NoError(t, errFind)
+				assert.Equal(t, test.version, project.Version)
+			}
+		})
+	}
+}
+
+func TestWriteV2(t *testing.T) {
+	databasePath := "/repository"
+
+	tests := []struct {
+		desc     string
+		id       string
+		version  string
+		data     *entity.Project
+		driverFn func(*testing.T) *DatabaseDriver
+		assertFn func(*testing.T, *DatabaseDriver, string, string)
+		err      string
+	}{
+		{
+			desc:    "Testing writeV2 creates a record set for a new project",
+			id:      "project-1",
+			version: "latest",
+			data:    &entity.Project{Name: "project-1", Reference: "project-1", Format: "plain", Storage: "local"},
+			driverFn: func(t *testing.T) *DatabaseDriver {
+				return newMemDriver(t)
+			},
+			assertFn: func(t *testing.T, driver *DatabaseDriver, id, version string) {
+				_, err := driver.fs.Stat(filepath.Join(databasePath, id))
+				assert.NoError(t, err)
+				rs, err := driver.readV2(id)
+				assert.NoError(t, err)
+				assert.Contains(t, rs.Items, version)
+				project, err := driver.FindVersion(id, version)
+				assert.NoError(t, err)
+				assert.Equal(t, "project-1", project.Name)
+			},
+		},
+		{
+			desc:    "Testing writeV2 appends a version to an existing record set preserving previous versions",
+			id:      "project-1",
+			version: "v2.0.0",
+			data:    &entity.Project{Name: "project-1", Reference: "p2", Format: "plain", Storage: "local"},
+			driverFn: func(t *testing.T) *DatabaseDriver {
+				driver := newMemDriver(t)
+				assert.NoError(t, driver.writeV2("project-1", "v1.0.0", &entity.Project{Name: "project-1", Reference: "p1", Format: "plain", Storage: "local"}))
+				return driver
+			},
+			assertFn: func(t *testing.T, driver *DatabaseDriver, id, version string) {
+				versions, err := driver.FindV2(id)
+				assert.NoError(t, err)
+				assert.Len(t, versions, 2)
+			},
+		},
+		{
+			desc:    "Testing error writing a record when the database path does not exist",
+			id:      "project-1",
+			version: "v1.0.0",
+			data:    &entity.Project{Name: "project-1"},
+			driverFn: func(t *testing.T) *DatabaseDriver {
+				return NewDatabaseDriver(afero.NewMemMapFs(), databasePath, logger.NewFakeLogger())
+			},
+			err: ErrRepositoryPathMustExist,
+		},
+		{
+			desc:    "Testing error writing a record when id is not provided",
+			id:      "",
+			version: "v1.0.0",
+			data:    &entity.Project{Name: "project-1"},
+			driverFn: func(t *testing.T) *DatabaseDriver {
+				return newMemDriver(t)
+			},
+			err: ErrProjectIDIsNotProvided,
+		},
+		{
+			desc:    "Testing error writing a record when data is not provided",
+			id:      "project-1",
+			version: "v1.0.0",
+			data:    nil,
+			driverFn: func(t *testing.T) *DatabaseDriver {
+				return newMemDriver(t)
+			},
+			err: ErrDataToWriteIsNotProvided,
+		},
+		{
+			desc:    "Testing error writing a record when filesystem is not initialized",
+			id:      "project-1",
+			version: "v1.0.0",
+			data:    &entity.Project{Name: "project-1"},
+			driverFn: func(t *testing.T) *DatabaseDriver {
+				return NewDatabaseDriver(nil, databasePath, logger.NewFakeLogger())
+			},
+			err: ErrFilesystemNotInitialized,
+		},
+		{
+			desc:    "Testing error writing a record when database path is not initialized",
+			id:      "project-1",
+			version: "v1.0.0",
+			data:    &entity.Project{Name: "project-1"},
+			driverFn: func(t *testing.T) *DatabaseDriver {
+				return NewDatabaseDriver(afero.NewMemMapFs(), "", logger.NewFakeLogger())
+			},
+			err: ErrRepositoryPathNotInitialized,
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.desc, func(t *testing.T) {
+			// Arrange
+			driver := test.driverFn(t)
+
+			// Act
+			err := driver.writeV2(test.id, test.version, test.data)
+
+			// Assert
+			if test.err != "" {
+				assert.Error(t, err)
+				assert.Contains(t, err.Error(), test.err)
+			} else {
+				assert.NoError(t, err)
+				if test.assertFn != nil {
+					test.assertFn(t, driver, test.id, test.version)
 				}
 			}
 		})
@@ -236,7 +571,7 @@ func TestSafeStore(t *testing.T) {
 }
 
 func TestDelete(t *testing.T) {
-	databasePath := filepath.Join("fixtures", "persistence-project-database-local", "remove")
+	databasePath := filepath.Join("fixtures", "persistence-project-repository-database-local", "remove")
 
 	fs := afero.NewCopyOnWriteFs(
 		afero.NewReadOnlyFs(
@@ -354,7 +689,7 @@ func TestInitialize(t *testing.T) {
 			),
 			arrangeFunc: func(t *testing.T, database *DatabaseDriver) {},
 			assertFunc:  func(t *testing.T, database *DatabaseDriver) {},
-			err:         fmt.Errorf("%s", ErrDatabasePathNotInitialized),
+			err:         fmt.Errorf("%s", ErrRepositoryPathNotInitialized),
 		},
 		{
 			desc: "Testing error initializing the local database when the database path is a file",
@@ -367,7 +702,7 @@ func TestInitialize(t *testing.T) {
 				afero.WriteFile(database.fs, filepath.Join("/database"), []byte("test"), os.ModePerm)
 			},
 			assertFunc: func(t *testing.T, database *DatabaseDriver) {},
-			err:        fmt.Errorf("%s: %w", ErrInitializingDatabase, fmt.Errorf("%s", ErrDatabasePathIsNotADirectory)),
+			err:        fmt.Errorf("%s: %w", ErrInitializingRepository, fmt.Errorf("%s", ErrRepositoryPathIsNotADirectory)),
 		},
 	}
 
@@ -393,351 +728,10 @@ func TestInitialize(t *testing.T) {
 	}
 }
 
-func TestRead(t *testing.T) {
-
-	// Arranging the database with the records needed for the test
-
-	databasePath := filepath.Join("fixtures", "persistence-project-database-local", "read")
-
-	fs := afero.NewCopyOnWriteFs(
-		afero.NewReadOnlyFs(
-			afero.NewBasePathFs(afero.NewOsFs(), "../../../../../../test"),
-		),
-		afero.NewMemMapFs(),
-	)
-
-	// Arranging a record that can be read and returns a project. recordGoodReference has been generated using the generaterecordReference function. It value is the sha256 hash of "recordGood"
-	recordGoodReference := "57b44cfa498dee3ead824dd01a895d68807974dbe63db347e4bfda89732ebdfc"
-
-	// Arranging a record that can be read but returns an error because the hash is invalid. recordGoodReference has been generated using the generaterecordReference function. It value is the sha256 hash of "recordInvalidHash"
-	recordInvalidHashReference := "4341e480935b1f271c71005026c54a4d012f2c3babf39c81b0b6139c0d5eacf0"
-
-	// Arranging a record that has a wrong JSON formated. recordInvalidJSONReference has been generated using the generaterecordReference function. It value is the sha256 hash of "recordInvalidJSON"
-	recordInvalidJSONReference := "7e5e5388886deab9e1a7bf3f98a518dbd84b62017f540702e090bec7bc011946"
-
-	// Arranging a record that has a wrong JSON formated project. recordInvalidProjectJSONReference has been generated using the generaterecordReference function. It value is the sha256 hash of "recordInvalidProjectJSON"
-	recordInvalidProjectJSONReference := "ea54a981bccdab7286b6c2222d6e3da7bc9fd09d181827b0b4a521d0c1455e3c"
-
-	// Arranging a record that is a directory. recordInvalidRecordDirectoryReference has been generated using the generaterecordReference function. It value is the sha256 hash of "invalidRecordDirectory"
-	recordInvalidRecordDirectoryReference := "5cbe38cf0619b09b0c46f1aee4cb9c3d3ef7e19a2e2265d4c5571f50fde23203"
-
-	tests := []struct {
-		desc     string
-		id       string
-		driver   *DatabaseDriver
-		expected *entity.Project
-		err      error
-	}{
-		{
-			desc:   "Testing reading a valid record from the database that returns a project",
-			id:     recordGoodReference,
-			driver: NewDatabaseDriver(fs, databasePath, logger.NewFakeLogger()),
-			expected: &entity.Project{
-				Format:    "plain",
-				Name:      "project-1",
-				Reference: "test/projects/project-1",
-				Storage:   "local",
-			},
-			err: nil,
-		},
-		{
-			desc:     "Testing error reading a record from the database that returns an error because the hash is invalid",
-			id:       recordInvalidHashReference,
-			driver:   NewDatabaseDriver(fs, databasePath, logger.NewFakeLogger()),
-			expected: nil,
-			err:      fmt.Errorf("%s: %s", ErrVerifyingRecord, ErrVerifyingRecordInvalidHash),
-		},
-		{
-			desc:     "Testing error reading a record from the database when id is not provided",
-			id:       "",
-			driver:   NewDatabaseDriver(fs, databasePath, logger.NewFakeLogger()),
-			expected: nil,
-			err:      fmt.Errorf("%s", ErrIDIsNotProvided),
-		},
-		{
-			desc:     "Testing error reading a record from the database when filesystem is not initialized",
-			id:       recordGoodReference,
-			driver:   NewDatabaseDriver(nil, databasePath, logger.NewFakeLogger()),
-			expected: nil,
-			err:      fmt.Errorf("%s", ErrFilesystemNotInitialized),
-		},
-		{
-			desc:     "Testing error reading a record from the database when database path is not initialized",
-			id:       recordGoodReference,
-			driver:   NewDatabaseDriver(fs, "", logger.NewFakeLogger()),
-			expected: nil,
-			err:      fmt.Errorf("%s", ErrDatabasePathNotInitialized),
-		},
-		{
-			desc:     "Testing error reading a record from the database when the record is not found",
-			id:       "notfound",
-			driver:   NewDatabaseDriver(fs, databasePath, logger.NewFakeLogger()),
-			expected: nil,
-			err:      fmt.Errorf("error reading record: record not found: stat ../../../../../../test/fixtures/persistence-project-database-local/read/notfound: no such file or directory"),
-		},
-		{
-			desc:     "Testing error reading a record from the database when the record file is a directory",
-			id:       recordInvalidRecordDirectoryReference,
-			driver:   NewDatabaseDriver(fs, databasePath, logger.NewFakeLogger()),
-			expected: nil,
-			err:      fmt.Errorf("%s: %s", ErrInvalidRecordFormat, ErrInvalidRecordFormatIsDir),
-		},
-		{
-			desc:     "Testing error reading a record from the database when the record file is not a valid JSON",
-			id:       recordInvalidJSONReference,
-			driver:   NewDatabaseDriver(fs, databasePath, logger.NewFakeLogger()),
-			expected: nil,
-			// this test case deponds on the error return json.Unmarshal function
-			err: fmt.Errorf("%s: %s", ErrExtractingRecordFromDatabase, "unexpected end of JSON input"),
-		},
-		{
-			desc:     "Testing error reading a record from the database when the record contains a invalid project JSON",
-			id:       recordInvalidProjectJSONReference,
-			driver:   NewDatabaseDriver(fs, databasePath, logger.NewFakeLogger()),
-			expected: nil,
-			// this test case deponds on the error return json.Unmarshal function
-			err: fmt.Errorf("%s: %s", ErrExtractingProjectFromRecord, "json: cannot unmarshal string into Go value of type entity.Project"),
-		},
-	}
-
-	for _, test := range tests {
-		t.Run(test.desc, func(t *testing.T) {
-			t.Log(test.desc)
-
-			project, err := test.driver.read(test.id)
-			if err != nil && test.err != nil {
-				assert.Equal(t, test.err.Error(), err.Error())
-			} else {
-				assert.Nil(t, err, "occured an unexpected error")
-				assert.Nil(t, test.err, "an expected error not occurred")
-				assert.Equal(t, test.expected, project)
-			}
-		})
-	}
-}
-
-func TestReadAll(t *testing.T) {
-	// Arranging the database with the records needed for the test
-
-	databasePathValid := filepath.Join("fixtures", "persistence-project-database-local", "read-all", "valid")
-	databasePathInvalidHash := filepath.Join("fixtures", "persistence-project-database-local", "read-all", "invalid-hash")
-
-	fs := afero.NewCopyOnWriteFs(
-		afero.NewReadOnlyFs(
-			afero.NewBasePathFs(afero.NewOsFs(), "../../../../../../test"),
-		),
-		afero.NewMemMapFs(),
-	)
-
-	tests := []struct {
-		desc     string
-		driver   *DatabaseDriver
-		expected []*entity.Project
-		err      error
-	}{
-		{
-			desc:   "Testing reading all records from the database",
-			driver: NewDatabaseDriver(fs, databasePathValid, logger.NewFakeLogger()),
-			expected: []*entity.Project{
-				{
-					Name:      "project-1",
-					Reference: "project-1",
-					Format:    "plain",
-					Storage:   "local",
-				},
-				{
-					Name:      "project-2",
-					Reference: "project-2",
-					Format:    "plain",
-					Storage:   "local",
-				},
-				{
-					Name:      "project-3",
-					Reference: "project-3",
-					Format:    "plain",
-					Storage:   "local",
-				},
-			},
-			err: nil,
-		},
-		{
-			desc:     "Testing error reading all records from the database when the filesystem is not initialized",
-			driver:   NewDatabaseDriver(nil, databasePathValid, logger.NewFakeLogger()),
-			expected: nil,
-			err:      fmt.Errorf("%s", ErrFilesystemNotInitialized),
-		},
-		{
-			desc:     "Testing error reading all records from the database when the database path is not initialized",
-			driver:   NewDatabaseDriver(fs, "", logger.NewFakeLogger()),
-			expected: nil,
-			err:      fmt.Errorf("%s", ErrDatabasePathNotInitialized),
-		},
-		{
-			desc:   "Testing error reading all records from the database when the records have an invalid hash",
-			driver: NewDatabaseDriver(fs, databasePathInvalidHash, logger.NewFakeLogger()),
-			expected: []*entity.Project{
-				{
-					Name:      "project-1",
-					Reference: "project-1",
-					Format:    "plain",
-					Storage:   "local",
-				},
-			},
-			err: nil,
-		},
-	}
-
-	for _, test := range tests {
-		t.Run(test.desc, func(t *testing.T) {
-			t.Log(test.desc)
-
-			projectList, err := test.driver.readAll()
-			if err != nil && test.err != nil {
-				assert.Equal(t, test.err.Error(), err.Error())
-			} else {
-				assert.Nil(t, err, "occured an unexpected error")
-				assert.Nil(t, test.err, "an expected error not occurred")
-				assert.Equal(t, len(test.expected), len(projectList))
-
-				switch len(test.expected) {
-				case 1:
-					assert.Contains(t, projectList, test.expected[0])
-				case 2:
-					assert.Contains(t, projectList, test.expected[0])
-					assert.Contains(t, projectList, test.expected[1])
-				case 3:
-					assert.Contains(t, projectList, test.expected[0])
-					assert.Contains(t, projectList, test.expected[1])
-					assert.Contains(t, projectList, test.expected[2])
-				}
-			}
-		})
-	}
-}
-
-func TestWrite(t *testing.T) {
-	// Arranging the database with the records needed for the test
-
-	databasePath := filepath.Join("fixtures", "persistence-project-database-local")
-	databasePathNotUnexist := filepath.Join("fixtures", "persistence-project-database-local", "unexist")
-
-	fs := afero.NewCopyOnWriteFs(
-		afero.NewReadOnlyFs(
-			afero.NewBasePathFs(afero.NewOsFs(), "../../../../../../test"),
-		),
-		afero.NewMemMapFs(),
-	)
-
-	tests := []struct {
-		desc       string
-		id         string
-		data       *entity.Project
-		driver     *DatabaseDriver
-		assertFunc func(*testing.T, *DatabaseDriver)
-		err        error
-	}{
-		{
-			desc: "Testing write a valid record to the database",
-			id:   "project-1",
-			data: &entity.Project{
-				Name:      "project-1",
-				Reference: "project-1",
-				Format:    "plain",
-				Storage:   "local",
-			},
-			driver: NewDatabaseDriver(fs, databasePath, logger.NewFakeLogger()),
-			assertFunc: func(t *testing.T, driver *DatabaseDriver) {
-				_, err := driver.fs.Stat(filepath.Join(databasePath, "project-1"))
-				assert.Nil(t, err, "occured an unexpected error")
-
-				expected := &entity.Project{
-					Name:      "project-1",
-					Reference: "project-1",
-					Format:    "plain",
-					Storage:   "local",
-				}
-
-				project, err := driver.read("project-1")
-				assert.Nil(t, err, "occured an unexpected error")
-				assert.Equal(t, expected, project)
-			},
-			err: nil,
-		},
-		{
-			desc: "Testing error writing a record to the database when the database path does not exist",
-			id:   "project-1",
-			data: &entity.Project{
-				Name:      "project-1",
-				Reference: "project-1",
-				Format:    "plain",
-				Storage:   "local",
-			},
-			driver:     NewDatabaseDriver(fs, databasePathNotUnexist, logger.NewFakeLogger()),
-			assertFunc: nil,
-			err:        fmt.Errorf("%s: %s", ErrDatabasePathMustExist, "stat ../../../../../../test/fixtures/persistence-project-database-local/unexist: no such file or directory"),
-		},
-		{
-			desc: "Testing error writing a record to the database when id is not provided",
-			id:   "",
-			data: &entity.Project{
-				Name:      "project-1",
-				Reference: "project-1",
-				Format:    "plain",
-				Storage:   "local",
-			},
-			driver:     NewDatabaseDriver(fs, databasePath, logger.NewFakeLogger()),
-			assertFunc: nil,
-			err:        fmt.Errorf("%s", ErrIDIsNotProvided),
-		},
-		{
-			desc:       "Testing error writing a record to the database when data is not provided",
-			id:         "project-1",
-			data:       nil,
-			driver:     NewDatabaseDriver(fs, databasePath, logger.NewFakeLogger()),
-			assertFunc: nil,
-			err:        fmt.Errorf("%s", ErrDataToWriteIsNotProvided),
-		},
-		{
-			desc:       "Testing error writing a record to the database when filesystem is not initialized",
-			id:         "project-1",
-			data:       &entity.Project{},
-			driver:     NewDatabaseDriver(nil, databasePath, logger.NewFakeLogger()),
-			assertFunc: nil,
-			err:        fmt.Errorf("%s", ErrFilesystemNotInitialized),
-		},
-		{
-			desc:       "Testing error writing a record to the database when database path is not initialized",
-			id:         "project-1",
-			data:       &entity.Project{},
-			driver:     NewDatabaseDriver(fs, "", logger.NewFakeLogger()),
-			assertFunc: nil,
-			err:        fmt.Errorf("%s", ErrDatabasePathNotInitialized),
-		},
-	}
-
-	for _, test := range tests {
-		t.Run(test.desc, func(t *testing.T) {
-			t.Log(test.desc)
-
-			err := test.driver.write(test.id, test.data)
-			if err != nil && test.err != nil {
-				assert.Equal(t, test.err.Error(), err.Error())
-			} else {
-				assert.Nil(t, err, "occured an unexpected error")
-				assert.Nil(t, test.err, "an expected error not occurred")
-
-				if test.assertFunc != nil {
-					test.assertFunc(t, test.driver)
-				}
-			}
-		})
-	}
-}
-
 func TestRemove(t *testing.T) {
 	// Arranging the database with the records needed for the test
 
-	databasePath := filepath.Join("fixtures", "persistence-project-database-local", "remove")
+	databasePath := filepath.Join("fixtures", "persistence-project-repository-database-local", "remove")
 	fs := afero.NewCopyOnWriteFs(
 		afero.NewReadOnlyFs(
 			afero.NewBasePathFs(afero.NewOsFs(), "../../../../../../test"),
@@ -759,7 +753,7 @@ func TestRemove(t *testing.T) {
 			driver:      NewDatabaseDriver(fs, databasePath, logger.NewFakeLogger()),
 			arrangeFunc: nil,
 			assertFunc:  nil,
-			err:         fmt.Errorf("%s", ErrIDIsNotProvided),
+			err:         fmt.Errorf("%s", ErrProjectIDIsNotProvided),
 		},
 		{
 			desc:        "Testing error removing a record from the database when the filesystem is not initialized",
@@ -775,7 +769,7 @@ func TestRemove(t *testing.T) {
 			driver:      NewDatabaseDriver(fs, "", logger.NewFakeLogger()),
 			arrangeFunc: nil,
 			assertFunc:  nil,
-			err:         fmt.Errorf("%s", ErrDatabasePathNotInitialized),
+			err:         fmt.Errorf("%s", ErrRepositoryPathNotInitialized),
 		},
 		{
 			desc:        "Testing removing a record from the database when the record is not found",
@@ -792,7 +786,7 @@ func TestRemove(t *testing.T) {
 			driver:      NewDatabaseDriver(fs, databasePath, logger.NewFakeLogger()),
 			arrangeFunc: func(d *DatabaseDriver) {},
 			assertFunc:  func(t *testing.T, driver *DatabaseDriver) {},
-			err:         fmt.Errorf("%s: %s", ErrRemovingRecord, "remove fixtures/persistence-project-database-local/remove/abc: file does not exist"),
+			err:         fmt.Errorf("%s: %s", ErrRemovingRecord, "remove fixtures/persistence-project-repository-database-local/remove/abc: file does not exist"),
 		},
 		{
 			desc:   "Testing removing a record from the database",
@@ -842,7 +836,7 @@ func TestRemove(t *testing.T) {
 func TestExists(t *testing.T) {
 	// Arranging the database with the records needed for the test
 
-	databasePath := filepath.Join("fixtures", "persistence-project-database-local", "exists")
+	databasePath := filepath.Join("fixtures", "persistence-project-repository-database-local", "exists")
 
 	fs := afero.NewCopyOnWriteFs(
 		afero.NewReadOnlyFs(
@@ -863,7 +857,7 @@ func TestExists(t *testing.T) {
 			id:       "",
 			driver:   NewDatabaseDriver(fs, databasePath, logger.NewFakeLogger()),
 			expected: false,
-			err:      fmt.Errorf("%s", ErrIDIsNotProvided),
+			err:      fmt.Errorf("%s", ErrProjectIDIsNotProvided),
 		},
 		{
 			desc:     "Testing error checking if a record exists in the database when the filesystem is not initialized",
@@ -877,7 +871,7 @@ func TestExists(t *testing.T) {
 			id:       "project-1",
 			driver:   NewDatabaseDriver(fs, "", logger.NewFakeLogger()),
 			expected: false,
-			err:      fmt.Errorf("%s", ErrDatabasePathNotInitialized),
+			err:      fmt.Errorf("%s", ErrRepositoryPathNotInitialized),
 		},
 		{
 			desc:     "Testing checking if a record exists in the database",
@@ -909,4 +903,145 @@ func TestExists(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestReadV2(t *testing.T) {
+
+	// Arranging the database with the records needed for the test
+	databasePath := filepath.Join("fixtures", "persistence-project-repository-database-local", "record-set", "read")
+
+	fs := afero.NewCopyOnWriteFs(
+		afero.NewReadOnlyFs(
+			afero.NewBasePathFs(afero.NewOsFs(), "../../../../../../test"),
+		),
+		afero.NewMemMapFs(),
+	)
+
+	expectedCreatedAtTime, _ := time.Parse(time.RFC3339, "2023-10-01T12:00:00Z")
+	expectedUpdatedAtTime, _ := time.Parse(time.RFC3339, "2023-10-02T12:00:00Z")
+
+	tests := []struct {
+		desc     string
+		id       string
+		driver   *DatabaseDriver
+		expected *RecordSet
+		err      error
+	}{
+		{
+			desc:   "Testing reading a valid record from the database that returns a project",
+			id:     "project",
+			driver: NewDatabaseDriver(fs, databasePath, logger.NewFakeLogger()),
+			expected: &RecordSet{
+				Hash:      "7e66198993494e02fede30b2d20f2601049c82df7c43ebb5c45dfbe34f56848d",
+				CreatedAt: expectedCreatedAtTime,
+				UpdatedAt: expectedUpdatedAtTime,
+				Items: map[string]*Record{
+					"latest": {
+						Hash:      "cfdae311c3e5fdecd427afd23791582bb1ee7c4065fa0fb8f0555c1d4ea4e4db",
+						CreatedAt: expectedCreatedAtTime,
+						UpdatedAt: expectedUpdatedAtTime,
+						Data:      json.RawMessage([]byte(`{"format": "plain","name": "project-1","reference": "test/projects/project-1","storage": "local"}`)),
+					},
+					"v1.0.0": {
+						Hash:      "cfdae311c3e5fdecd427afd23791582bb1ee7c4065fa0fb8f0555c1d4ea4e4db",
+						CreatedAt: expectedCreatedAtTime,
+						UpdatedAt: expectedCreatedAtTime,
+						Data:      json.RawMessage([]byte(`{"format": "plain","name": "project-1","reference": "test/projects/project-1","storage": "local"}`)),
+					},
+				},
+			},
+			err: nil,
+		},
+		{
+			desc:     "Testing error reading a record from the database that returns an error because record set can not be verified due to an invalid hash",
+			id:       "not-verified-recordset",
+			driver:   NewDatabaseDriver(fs, databasePath, logger.NewFakeLogger()),
+			expected: nil,
+			err:      fmt.Errorf("error verifying record-set: it is not possible to verify the record-set: expected hash: 7e66198993494e02fede30b2d20f2601049c82df7c43ebb5c45dfbe34f56848d"),
+		},
+		{
+			desc:     "Testing error reading a record from the database that returns an error because projectID is not provided",
+			id:       "",
+			driver:   NewDatabaseDriver(fs, databasePath, logger.NewFakeLogger()),
+			expected: nil,
+			err:      fmt.Errorf("%s: %s", ErrReadingRecord, ErrProjectIDIsNotProvided),
+		},
+		{
+			desc:     "Testing error reading a record from the database when filesystem is not initialized",
+			id:       "project-id",
+			driver:   NewDatabaseDriver(nil, databasePath, logger.NewFakeLogger()),
+			expected: nil,
+			err:      fmt.Errorf("%s", ErrFilesystemNotInitialized),
+		},
+		{
+			desc:     "Testing error reading a record from the database when database path is not initialized",
+			id:       "project-id",
+			driver:   NewDatabaseDriver(fs, "", logger.NewFakeLogger()),
+			expected: nil,
+			err:      fmt.Errorf("%s", ErrRepositoryPathNotInitialized),
+		},
+		{
+			desc:     "Testing error reading a record from the database when the record is not found",
+			id:       "notfound",
+			driver:   NewDatabaseDriver(fs, databasePath, logger.NewFakeLogger()),
+			expected: nil,
+			err:      fmt.Errorf("error reading record: record not found: stat ../../../../../../test/fixtures/persistence-project-repository-database-local/record-set/read/notfound: no such file or directory"),
+		},
+		{
+			desc:     "Testing error reading a record from the database when the record file is a directory",
+			id:       "invalid-project-reference",
+			driver:   NewDatabaseDriver(fs, databasePath, logger.NewFakeLogger()),
+			expected: nil,
+			err:      fmt.Errorf("%s: %s", ErrInvalidRecordFormat, ErrInvalidRecordFormatIsDir),
+		},
+		{
+			desc:     "Testing error reading a record from the database when the record file is not a valid JSON",
+			id:       "invalid-format",
+			driver:   NewDatabaseDriver(fs, databasePath, logger.NewFakeLogger()),
+			expected: nil,
+			// this test case deponds on the error return json.Unmarshal function
+			err: fmt.Errorf("%s: %s", ErrExtractingRecordFromRepository, "unexpected end of JSON input"),
+		},
+	}
+
+	for _, test := range tests {
+		t.Run(test.desc, func(t *testing.T) {
+			t.Log(test.desc)
+
+			recordset, err := test.driver.readV2(test.id)
+
+			if err != nil && test.err != nil {
+				assert.Equal(t, test.err.Error(), err.Error())
+			} else {
+				assert.Nil(t, err, "occured an unexpected error")
+				assert.Nil(t, test.err, "an expected error not occurred")
+				assert.Equal(t, test.expected, recordset)
+			}
+		})
+	}
+
+}
+
+func TestReadAllV2(t *testing.T) {
+	// Arrange
+	databasePath := filepath.Join("fixtures", "persistence-project-repository-database-local", "record-set", "read-all")
+	fs := afero.NewCopyOnWriteFs(
+		afero.NewReadOnlyFs(
+			afero.NewBasePathFs(afero.NewOsFs(), "../../../../../../test"),
+		),
+		afero.NewMemMapFs(),
+	)
+	driver := NewDatabaseDriver(fs, databasePath, logger.NewFakeLogger())
+
+	// Act
+	projectList, err := driver.readAllV2()
+
+	// Assert
+	assert.NoError(t, err)
+	assert.Equal(t, []*entity.Project{
+		{Name: "project-1", Reference: "test/projects/project-1", Format: "plain", Storage: "local", Version: "latest"},
+		{Name: "project-1", Reference: "test/projects/project-1", Format: "plain", Storage: "local", Version: "v1.0.0"},
+		{Name: "project-2", Reference: "test/projects/project-2", Format: "plain", Storage: "local", Version: "latest"},
+		{Name: "project-2", Reference: "test/projects/project-2", Format: "plain", Storage: "local", Version: "v1.0.0"},
+	}, projectList)
 }

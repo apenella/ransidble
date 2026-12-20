@@ -12,13 +12,23 @@ type ProjectRepositoryFactory interface {
 }
 
 // ProjectRepository represents a repository to manage projects
+//
+// Projects are versioned: a project id may have several versions stored
+// (see entity.FallbackVersion). Find returns the fallback ("latest")
+// version for backwards compatibility, FindV2 returns every stored
+// version, and FindVersion returns one specific version (the fallback
+// version when version is empty). Store writes (creating or overwriting)
+// a version, SafeStore writes only if that (id, version) does not exist
+// yet. The explicit version parameter is authoritative and is synced
+// onto project.Version by implementations.
 type ProjectRepository interface {
 	Find(id string) (*entity.Project, error)
+	FindV2(id string) ([]*entity.Project, error)
+	FindVersion(id, version string) (*entity.Project, error)
 	FindAll() ([]*entity.Project, error)
 	Delete(id string) error
-	SafeStore(id string, project *entity.Project) error
-	// Store(id string, project *entity.Project) error
-	// Update(id string, project *entity.Project) error
+	Store(id, version string, project *entity.Project) error
+	SafeStore(id, version string, project *entity.Project) error
 }
 
 // SourceCodeFetcher represents the component to fetch a project from a repository
