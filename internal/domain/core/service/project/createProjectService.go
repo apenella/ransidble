@@ -1,6 +1,7 @@
 package project
 
 import (
+	"errors"
 	"fmt"
 	"io"
 
@@ -34,6 +35,8 @@ func NewCreateProjectService(repository repository.ProjectRepository, storage re
 func (s *CreateProjectService) Create(format string, storage string, projectID string, projectVersion string, projectContentReader io.Reader) error {
 	var err error
 	var extension string
+	var effectiveVersion string
+	var findProject *entity.Project
 
 	if format == "" {
 		s.logger.Error(ErrProjectFormatNotProvided, map[string]interface{}{
@@ -114,6 +117,25 @@ func (s *CreateProjectService) Create(format string, storage string, projectID s
 		return fmt.Errorf("%s: %s", ErrProjectStorageNotSupported, err.Error())
 	}
 
+	// The version becomes part of the storage Reference (a filesystem
+	// path segment), so it must be validated against path traversal.
+	// An empty version is not validated here: it defaults to
+	// entity.FallbackVersion below.
+	if projectVersion != "" {
+		err = entity.ValidateProjectVersion(projectVersion)
+		if err != nil {
+			s.logger.Error(fmt.Sprintf("%s: %s", ErrProjectVersionNotSupported, err.Error()), map[string]interface{}{
+				"component":       "CreateProjectService.Create",
+				"format":          format,
+				"package":         "github.com/apenella/ransidble/internal/domain/core/service/project",
+				"project_id":      projectID,
+				"project_version": projectVersion,
+				"storage":         storage,
+			})
+			return fmt.Errorf("%s: %s", ErrProjectVersionNotSupported, err.Error())
+		}
+	}
+
 	extension, err = entity.GetExtensionFromFormat(format)
 	if err != nil {
 		s.logger.Error(fmt.Sprintf("%s: %s", ErrProjectFormatNotSupported, err.Error()), map[string]interface{}{
@@ -127,15 +149,31 @@ func (s *CreateProjectService) Create(format string, storage string, projectID s
 		return fmt.Errorf("%s: %s", ErrProjectFormatNotSupported, err.Error())
 	}
 
-	// name := extractProjectName(filename)
-	findProject, _ := s.repository.Find(projectID)
+	effectiveVersion = projectVersion
+	if effectiveVersion == "" {
+		effectiveVersion = entity.FallbackVersion
+	}
+
+	findProject, err = s.repository.FindVersion(projectID, effectiveVersion)
+	if err != nil && !errors.Is(err, domainerror.ErrProjectNotFound) {
+		s.logger.Error(fmt.Sprintf("%s: %s", ErrFindingProject, err.Error()), map[string]interface{}{
+			"component":       "CreateProjectService.Create",
+			"package":         "github.com/apenella/ransidble/internal/domain/core/service/project",
+			"format":          format,
+			"project_id":      projectID,
+			"project_version": effectiveVersion,
+			"storage":         storage,
+		})
+		return fmt.Errorf("%s: %w", ErrFindingProject, err)
+	}
+
 	if findProject != nil {
 		s.logger.Error(fmt.Sprintf(ErrProjectAlreadyExists), map[string]interface{}{
 			"component":       "CreateProjectService.Create",
 			"package":         "github.com/apenella/ransidble/internal/domain/core/service/project",
 			"format":          format,
 			"project_id":      projectID,
-			"project_version": projectVersion,
+			"project_version": effectiveVersion,
 			"storage":         storage,
 		})
 		return domainerror.NewProjectAlreadyExistsError(
@@ -150,23 +188,35 @@ func (s *CreateProjectService) Create(format string, storage string, projectID s
 			"format":          format,
 			"package":         "github.com/apenella/ransidble/internal/domain/core/service/project",
 			"project_id":      projectID,
-			"project_version": projectVersion,
+			"project_version": effectiveVersion,
 			"storage":         storage,
 		})
 		return fmt.Errorf(ErrStorageHandlerNotFound)
 	}
 
-	reference := fmt.Sprintf("%s.%s", projectID, extension)
+	// Reference is used as a filesystem path segment by the storage and
+	// fetch adapters (filepath.Join(storagePath, project.Reference)).
+	// Legacy caveat: pre-versioning records may store (id, "v1.0.0") with
+	// Reference "<id>.tar.gz"; a new "latest" create resolves to that same
+	// reference and would overwrite the legacy file. Accepted for now:
+	// non-latest versioned creates get a distinct, versioned reference.
+	reference := projectID
+	if effectiveVersion != entity.FallbackVersion {
+		reference = fmt.Sprintf("%s-%s", reference, effectiveVersion)
+	}
+	if extension != "" {
+		reference = fmt.Sprintf("%s.%s", reference, extension)
+	}
 
-	project := entity.NewProject(projectID, projectVersion, reference, format, storage)
-	err = s.repository.SafeStore(projectID, projectVersion, project)
+	project := entity.NewProject(projectID, effectiveVersion, reference, format, storage)
+	err = s.repository.SafeStore(projectID, effectiveVersion, project)
 	if err != nil {
 		s.logger.Error(fmt.Sprintf("%s: %s", ErrStoringProject, err.Error()), map[string]interface{}{
 			"component":       "CreateProjectService.Create",
 			"format":          format,
 			"package":         "github.com/apenella/ransidble/internal/domain/core/service/project",
 			"project_id":      projectID,
-			"project_version": projectVersion,
+			"project_version": effectiveVersion,
 			"reference":       reference,
 			"storage":         storage,
 		})
@@ -180,7 +230,7 @@ func (s *CreateProjectService) Create(format string, storage string, projectID s
 			"format":          format,
 			"package":         "github.com/apenella/ransidble/internal/domain/core/service/project",
 			"project_id":      projectID,
-			"project_version": projectVersion,
+			"project_version": effectiveVersion,
 			"reference":       reference,
 			"storage":         storage,
 		})
@@ -193,7 +243,7 @@ func (s *CreateProjectService) Create(format string, storage string, projectID s
 		"package":         "github.com/apenella/ransidble/internal/domain/core/service/project",
 		"format":          format,
 		"project_id":      projectID,
-		"project_version": projectVersion,
+		"project_version": effectiveVersion,
 		"reference":       reference,
 		"storage":         storage,
 	})

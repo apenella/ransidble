@@ -23,6 +23,8 @@ const (
 	ErrProjectStorageNotProvided = "storage not provided"
 	// ErrProjectStorageNotSupported error message when storage is not supported
 	ErrProjectStorageNotSupported = "storage not supported"
+	// ErrProjectVersionNotSupported error message when project version is not supported
+	ErrProjectVersionNotSupported = "project version not supported"
 	// ErrStorageHandlerNotFound error message when storage handler is not found
 	ErrStorageHandlerNotFound = "storage handler not found"
 	// ErrStorageHandlerNotInitialized error message when storage handler is not initialized

@@ -1,6 +1,7 @@
 package error
 
 import (
+	"errors"
 	"fmt"
 	"testing"
 
@@ -25,6 +26,15 @@ func TestProjectNotFoundError(t *testing.T) {
 			t.Parallel()
 			t.Log(test.desc)
 			assert.Equal(t, test.expected, test.err.Error())
+			// Cause-based matching: a typed error wrapping a plain
+			// failure must not match the sentinel...
+			assert.False(t, errors.Is(test.err, ErrProjectNotFound))
+			assert.False(t, errors.Is(fmt.Errorf("wrapped: %w", test.err), ErrProjectNotFound))
+			// ...while a typed error wrapping the sentinel does.
+			assert.True(t, errors.Is(NewProjectNotFoundError(ErrProjectNotFound), ErrProjectNotFound))
+			assert.True(t, errors.Is(NewProjectNotFoundError(fmt.Errorf("wrapped: %w", ErrProjectNotFound)), ErrProjectNotFound))
+			assert.True(t, errors.Is(fmt.Errorf("wrapped: %w", ErrProjectNotFound), ErrProjectNotFound))
+			assert.True(t, errors.Is(fmt.Errorf("wrapped: %w", NewProjectNotFoundError(ErrProjectNotFound)), ErrProjectNotFound))
 		})
 	}
 }

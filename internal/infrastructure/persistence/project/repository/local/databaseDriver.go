@@ -10,6 +10,7 @@ import (
 	"sort"
 
 	"github.com/apenella/ransidble/internal/domain/core/entity"
+	domainerror "github.com/apenella/ransidble/internal/domain/core/error"
 	"github.com/apenella/ransidble/internal/domain/ports/repository"
 	"github.com/spf13/afero"
 )
@@ -187,12 +188,16 @@ func (db *DatabaseDriver) FindVersion(id, version string) (*entity.Project, erro
 
 	rs, err = db.readV2(id)
 	if err != nil {
+		var recordSetNotFound *RecordSetNotFoundError
+		if errors.As(err, &recordSetNotFound) {
+			return nil, fmt.Errorf("%s: %w", ErrReadingRecord, errors.Join(err, domainerror.ErrProjectNotFound))
+		}
 		return nil, fmt.Errorf("%s: %w", ErrReadingRecord, err)
 	}
 
 	record, ok = rs.Items[version]
 	if !ok {
-		return nil, fmt.Errorf("%s: %s %s: %s", ErrReadingRecord, ErrProjectVersionNotFound, version, id)
+		return nil, fmt.Errorf("%s: %s %s: %s: %w", ErrReadingRecord, ErrProjectVersionNotFound, version, id, domainerror.ErrProjectNotFound)
 	}
 
 	return db.projectFromRecord(version, record)

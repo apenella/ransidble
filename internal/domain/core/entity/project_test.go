@@ -311,6 +311,90 @@ func TestValidateProjectStorage(t *testing.T) {
 	}
 }
 
+func TestValidateProjectVersion(t *testing.T) {
+	tests := []struct {
+		desc    string
+		version string
+		err     error
+	}{
+		{
+			desc:    "Testing validate project version with a semantic version",
+			version: "v1.0.0",
+			err:     nil,
+		},
+		{
+			desc:    "Testing validate project version with latest",
+			version: "latest",
+			err:     nil,
+		},
+		{
+			desc:    "Testing validate project version with dash and underscore",
+			version: "v2-beta_1",
+			err:     nil,
+		},
+		{
+			desc:    "Testing validate project version with a path traversal version",
+			version: "../evil",
+			err:     fmt.Errorf("invalid project version: ../evil"),
+		},
+		{
+			desc:    "Testing validate project version with an embedded path traversal",
+			version: "v1/../x",
+			err:     fmt.Errorf("invalid project version: v1/../x"),
+		},
+		{
+			desc:    "Testing validate project version with an absolute path",
+			version: "/abs",
+			err:     fmt.Errorf("invalid project version: /abs"),
+		},
+		{
+			desc:    "Testing validate project version with a backslash",
+			version: "a\\b",
+			err:     fmt.Errorf("invalid project version: a\\b"),
+		},
+		{
+			desc:    "Testing validate project version with a leading dot",
+			version: ".hidden",
+			err:     fmt.Errorf("invalid project version: .hidden"),
+		},
+		{
+			desc:    "Testing validate project version with a space",
+			version: "v 1",
+			err:     fmt.Errorf("invalid project version: v 1"),
+		},
+		{
+			desc:    "Testing validate project version with a double dot",
+			version: "v1..x",
+			err:     fmt.Errorf("invalid project version: v1..x"),
+		},
+		{
+			desc:    "Testing validate project version with an empty version",
+			version: "",
+			err:     fmt.Errorf("invalid project version: "),
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.desc, func(t *testing.T) {
+			t.Log(test.desc)
+			t.Parallel()
+
+			// Arrange
+			version := test.version
+
+			// Act
+			err := ValidateProjectVersion(version)
+
+			// Assert
+			if test.err != nil {
+				assert.Equal(t, test.err.Error(), err.Error())
+			} else {
+				assert.Nil(t, test.err, "an expected error not received")
+				assert.Nil(t, err, "got an unexpected error")
+			}
+		})
+	}
+}
+
 func TestValidateProjectFileExtension(t *testing.T) {
 	tests := []struct {
 		desc string

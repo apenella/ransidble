@@ -2,6 +2,7 @@ package entity
 
 import (
 	"fmt"
+	"regexp"
 	"strings"
 
 	"github.com/go-playground/validator/v10"
@@ -28,6 +29,10 @@ var (
 		ProjectFormatPlain: "",
 		ProjectFormatTarGz: ExtensionTarGz,
 	}
+
+	// projectVersionRegexp matches a project version usable in a storage
+	// Reference (filesystem path segment)
+	projectVersionRegexp = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]*$`)
 )
 
 // Project entity represents a project
@@ -111,6 +116,24 @@ func ValidateProjectStorage(storage string) error {
 
 	if err != nil {
 		return fmt.Errorf("invalid storage type: %s", storage)
+	}
+
+	return nil
+}
+
+// ValidateProjectVersion validates the project version. Only versions
+// matching ^[A-Za-z0-9][A-Za-z0-9._-]*$ are accepted and ".." is rejected,
+// because a version becomes part of the storage Reference, which is used
+// as a filesystem path segment: this excludes path separators, leading
+// dots/dashes and absolute paths. Following ValidateProjectFormat and
+// ValidateProjectStorage, an empty version is invalid at this level;
+// callers that treat "" as entity.FallbackVersion must only call this
+// for a non-empty version.
+func ValidateProjectVersion(version string) error {
+	// The stdlib regexp is used here instead of a validator tag: the
+	// go-playground/validator version in use has no regexp validation.
+	if version == "" || strings.Contains(version, "..") || !projectVersionRegexp.MatchString(version) {
+		return fmt.Errorf("invalid project version: %s", version)
 	}
 
 	return nil

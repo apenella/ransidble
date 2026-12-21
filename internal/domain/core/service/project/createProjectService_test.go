@@ -46,9 +46,10 @@ func TestCreateProjectService_Create(t *testing.T) {
 				projectSourceCodeStorer := repository.NewMockProjectSourceCodeStorer()
 
 				service.repository.(*repository.MockProjectRepository).On(
-					"Find",
+					"FindVersion",
 					"project-id",
-				).Return(nil, nil)
+					"v1.0.0",
+				).Return(nil, fmt.Errorf("wrapped: %w", domainerror.ErrProjectNotFound))
 				service.storage.(*repository.MockProjectSourceCodeStorageFactory).On(
 					"Get",
 					"local",
@@ -62,7 +63,7 @@ func TestCreateProjectService_Create(t *testing.T) {
 						Version:   "v1.0.0",
 						Format:    "targz",
 						Storage:   "local",
-						Reference: "project-id.tar.gz",
+						Reference: "project-id-v1.0.0.tar.gz",
 					},
 				).Return(nil)
 
@@ -73,7 +74,7 @@ func TestCreateProjectService_Create(t *testing.T) {
 						Version:   "v1.0.0",
 						Format:    "targz",
 						Storage:   "local",
-						Reference: "project-id.tar.gz",
+						Reference: "project-id-v1.0.0.tar.gz",
 					},
 					fileReader,
 				).Return(nil)
@@ -99,9 +100,10 @@ func TestCreateProjectService_Create(t *testing.T) {
 				projectSourceCodeStorer := repository.NewMockProjectSourceCodeStorer()
 
 				service.repository.(*repository.MockProjectRepository).On(
-					"Find",
+					"FindVersion",
 					"project-id",
-				).Return(nil, nil)
+					"latest",
+				).Return(nil, fmt.Errorf("wrapped: %w", domainerror.ErrProjectNotFound))
 				service.storage.(*repository.MockProjectSourceCodeStorageFactory).On(
 					"Get",
 					"local",
@@ -109,7 +111,7 @@ func TestCreateProjectService_Create(t *testing.T) {
 				service.repository.(*repository.MockProjectRepository).On(
 					"SafeStore",
 					"project-id",
-					"",
+					"latest",
 					&entity.Project{
 						Name:      "project-id",
 						Version:   "latest",
@@ -127,6 +129,116 @@ func TestCreateProjectService_Create(t *testing.T) {
 						Format:    "targz",
 						Storage:   "local",
 						Reference: "project-id.tar.gz",
+					},
+					fileReader,
+				).Return(nil)
+			},
+			assertFunc: func(t *testing.T, service *CreateProjectService) bool {
+				return service.repository.(*repository.MockProjectRepository).AssertExpectations(t)
+			},
+		},
+		{
+			desc:                 "Testing create a plain project on the CreateProjectService without providing a version",
+			format:               "plain",
+			storage:              "local",
+			projectID:            "project-id",
+			projectVersion:       "",
+			projectContentReader: fileReader,
+			err:                  nil,
+			service: NewCreateProjectService(
+				repository.NewMockProjectRepository(),
+				repository.NewMockProjectSourceCodeStorageFactory(),
+				logger.NewFakeLogger(),
+			),
+			arrangeFunc: func(t *testing.T, service *CreateProjectService) {
+				projectSourceCodeStorer := repository.NewMockProjectSourceCodeStorer()
+
+				service.repository.(*repository.MockProjectRepository).On(
+					"FindVersion",
+					"project-id",
+					"latest",
+				).Return(nil, fmt.Errorf("wrapped: %w", domainerror.ErrProjectNotFound))
+				service.storage.(*repository.MockProjectSourceCodeStorageFactory).On(
+					"Get",
+					"local",
+				).Return(projectSourceCodeStorer)
+				service.repository.(*repository.MockProjectRepository).On(
+					"SafeStore",
+					"project-id",
+					"latest",
+					&entity.Project{
+						Name:      "project-id",
+						Version:   "latest",
+						Format:    "plain",
+						Storage:   "local",
+						Reference: "project-id",
+					},
+				).Return(nil)
+
+				projectSourceCodeStorer.On(
+					"Store",
+					&entity.Project{
+						Name:      "project-id",
+						Version:   "latest",
+						Format:    "plain",
+						Storage:   "local",
+						Reference: "project-id",
+					},
+					fileReader,
+				).Return(nil)
+			},
+			assertFunc: func(t *testing.T, service *CreateProjectService) bool {
+				return service.repository.(*repository.MockProjectRepository).AssertExpectations(t)
+			},
+		},
+		{
+			desc:                 "Testing create a project on the CreateProjectService when a different version already exists",
+			format:               "targz",
+			storage:              "local",
+			projectID:            "project-id",
+			projectVersion:       "v2.0.0",
+			projectContentReader: fileReader,
+			err:                  nil,
+			service: NewCreateProjectService(
+				repository.NewMockProjectRepository(),
+				repository.NewMockProjectSourceCodeStorageFactory(),
+				logger.NewFakeLogger(),
+			),
+			arrangeFunc: func(t *testing.T, service *CreateProjectService) {
+				projectSourceCodeStorer := repository.NewMockProjectSourceCodeStorer()
+
+				// Only the requested version is queried: it is not found
+				// (another version may exist), so creation proceeds.
+				service.repository.(*repository.MockProjectRepository).On(
+					"FindVersion",
+					"project-id",
+					"v2.0.0",
+				).Return(nil, fmt.Errorf("wrapped: %w", domainerror.ErrProjectNotFound))
+				service.storage.(*repository.MockProjectSourceCodeStorageFactory).On(
+					"Get",
+					"local",
+				).Return(projectSourceCodeStorer)
+				service.repository.(*repository.MockProjectRepository).On(
+					"SafeStore",
+					"project-id",
+					"v2.0.0",
+					&entity.Project{
+						Name:      "project-id",
+						Version:   "v2.0.0",
+						Format:    "targz",
+						Storage:   "local",
+						Reference: "project-id-v2.0.0.tar.gz",
+					},
+				).Return(nil)
+
+				projectSourceCodeStorer.On(
+					"Store",
+					&entity.Project{
+						Name:      "project-id",
+						Version:   "v2.0.0",
+						Format:    "targz",
+						Storage:   "local",
+						Reference: "project-id-v2.0.0.tar.gz",
 					},
 					fileReader,
 				).Return(nil)
@@ -254,15 +366,43 @@ func TestCreateProjectService_Create(t *testing.T) {
 				logger.NewFakeLogger(),
 			),
 			arrangeFunc: func(t *testing.T, service *CreateProjectService) {
+				// Same version (effective "latest") already exists: no
+				// storage factory or storer expectation is set, so any
+				// attempt to store would fail the mock.
 				service.repository.(*repository.MockProjectRepository).On(
-					"Find",
+					"FindVersion",
 					"project-id",
+					"latest",
 				).Return(&entity.Project{
 					Name:      "project-id",
+					Version:   "latest",
 					Format:    "plain",
 					Storage:   "local",
 					Reference: "project-id.tar.gz",
 				}, nil)
+			},
+		},
+		{
+			desc:                 "Testing an error creating a project on the CreateProjectService service when finding the project version fails",
+			format:               "targz",
+			storage:              "local",
+			projectContentReader: fileReader,
+			projectID:            "project-id",
+			projectVersion:       "v1.0.0",
+			err:                  fmt.Errorf("%s: %w", ErrFindingProject, fmt.Errorf("repository unavailable")),
+			service: NewCreateProjectService(
+				repository.NewMockProjectRepository(),
+				repository.NewMockProjectSourceCodeStorageFactory(),
+				logger.NewFakeLogger(),
+			),
+			arrangeFunc: func(t *testing.T, service *CreateProjectService) {
+				// Creation must abort before SafeStore/store: no storage
+				// factory or storer expectation is set.
+				service.repository.(*repository.MockProjectRepository).On(
+					"FindVersion",
+					"project-id",
+					"v1.0.0",
+				).Return(nil, fmt.Errorf("repository unavailable"))
 			},
 		},
 		{
@@ -283,6 +423,26 @@ func TestCreateProjectService_Create(t *testing.T) {
 			arrangeFunc: func(t *testing.T, service *CreateProjectService) {},
 		},
 		{
+			desc:                 "Testing an error creating a project on the CreateProjectService service when the project version contains a path traversal",
+			format:               "targz",
+			storage:              "local",
+			projectContentReader: fileReader,
+			projectID:            "project-id",
+			projectVersion:       "../../../tmp/evil",
+			err: fmt.Errorf(
+				"%s: %s",
+				ErrProjectVersionNotSupported, "invalid project version: ../../../tmp/evil",
+			),
+			service: NewCreateProjectService(
+				repository.NewMockProjectRepository(),
+				repository.NewMockProjectSourceCodeStorageFactory(),
+				logger.NewFakeLogger(),
+			),
+			// No repository/storage expectations: validation must reject
+			// the version before any mock is touched.
+			arrangeFunc: func(t *testing.T, service *CreateProjectService) {},
+		},
+		{
 			desc:                 "Testing an error creating a project on the CreateProjectService service when storage handler is not found",
 			format:               "plain",
 			storage:              "local",
@@ -296,9 +456,10 @@ func TestCreateProjectService_Create(t *testing.T) {
 			),
 			arrangeFunc: func(t *testing.T, service *CreateProjectService) {
 				service.repository.(*repository.MockProjectRepository).On(
-					"Find",
+					"FindVersion",
 					"project-id",
-				).Return(nil, nil)
+					"latest",
+				).Return(nil, fmt.Errorf("wrapped: %w", domainerror.ErrProjectNotFound))
 				service.storage.(*repository.MockProjectSourceCodeStorageFactory).On(
 					"Get",
 					"local",
@@ -321,9 +482,10 @@ func TestCreateProjectService_Create(t *testing.T) {
 				projectSourceCodeStorer := repository.NewMockProjectSourceCodeStorer()
 
 				service.repository.(*repository.MockProjectRepository).On(
-					"Find",
+					"FindVersion",
 					"project-id",
-				).Return(nil, nil)
+					"latest",
+				).Return(nil, fmt.Errorf("wrapped: %w", domainerror.ErrProjectNotFound))
 				service.storage.(*repository.MockProjectSourceCodeStorageFactory).On(
 					"Get",
 					"local",
@@ -331,7 +493,7 @@ func TestCreateProjectService_Create(t *testing.T) {
 				service.repository.(*repository.MockProjectRepository).On(
 					"SafeStore",
 					"project-id",
-					"",
+					"latest",
 					&entity.Project{
 						Format:    "targz",
 						Name:      "project-id",
@@ -358,9 +520,10 @@ func TestCreateProjectService_Create(t *testing.T) {
 				projectSourceCodeStorer := repository.NewMockProjectSourceCodeStorer()
 
 				service.repository.(*repository.MockProjectRepository).On(
-					"Find",
+					"FindVersion",
 					"project-id",
-				).Return(nil, nil)
+					"latest",
+				).Return(nil, fmt.Errorf("wrapped: %w", domainerror.ErrProjectNotFound))
 				service.storage.(*repository.MockProjectSourceCodeStorageFactory).On(
 					"Get",
 					"local",
@@ -368,7 +531,7 @@ func TestCreateProjectService_Create(t *testing.T) {
 				service.repository.(*repository.MockProjectRepository).On(
 					"SafeStore",
 					"project-id",
-					"",
+					"latest",
 					&entity.Project{
 						Format:    "targz",
 						Name:      "project-id",

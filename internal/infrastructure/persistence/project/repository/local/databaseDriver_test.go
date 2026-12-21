@@ -2,6 +2,7 @@ package local
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -9,6 +10,7 @@ import (
 	"time"
 
 	"github.com/apenella/ransidble/internal/domain/core/entity"
+	domainerror "github.com/apenella/ransidble/internal/domain/core/error"
 	"github.com/apenella/ransidble/internal/infrastructure/logger"
 	"github.com/spf13/afero"
 	"github.com/stretchr/testify/assert"
@@ -160,12 +162,13 @@ func TestFindVersion(t *testing.T) {
 	)
 
 	tests := []struct {
-		desc     string
-		id       string
-		version  string
-		driver   *DatabaseDriver
-		expected *entity.Project
-		err      string
+		desc           string
+		id             string
+		version        string
+		driver         *DatabaseDriver
+		expected       *entity.Project
+		err            string
+		expectNotFound bool
 	}{
 		{
 			desc:    "Testing finding a specific version of a project",
@@ -194,20 +197,31 @@ func TestFindVersion(t *testing.T) {
 			},
 		},
 		{
-			desc:     "Testing error finding a version that does not exist does not panic",
-			id:       "project",
-			version:  "v9.9.9",
-			driver:   NewDatabaseDriver(fs, databasePath, logger.NewFakeLogger()),
-			expected: nil,
-			err:      ErrProjectVersionNotFound,
+			desc:           "Testing error finding a version that does not exist does not panic",
+			id:             "project",
+			version:        "v9.9.9",
+			driver:         NewDatabaseDriver(fs, databasePath, logger.NewFakeLogger()),
+			expected:       nil,
+			err:            ErrProjectVersionNotFound,
+			expectNotFound: true,
 		},
 		{
-			desc:     "Testing error finding a version of a project that does not exist",
-			id:       "notfound",
-			version:  "v1.0.0",
-			driver:   NewDatabaseDriver(fs, databasePath, logger.NewFakeLogger()),
-			expected: nil,
-			err:      ErrReadingRecordNotFound,
+			desc:           "Testing error finding a version of a project that does not exist",
+			id:             "notfound",
+			version:        "v1.0.0",
+			driver:         NewDatabaseDriver(fs, databasePath, logger.NewFakeLogger()),
+			expected:       nil,
+			err:            ErrReadingRecordNotFound,
+			expectNotFound: true,
+		},
+		{
+			desc:           "Testing error finding a version when id is not provided is not a not-found error",
+			id:             "",
+			version:        "v1.0.0",
+			driver:         NewDatabaseDriver(fs, databasePath, logger.NewFakeLogger()),
+			expected:       nil,
+			err:            ErrProjectIDIsNotProvided,
+			expectNotFound: false,
 		},
 	}
 	for _, test := range tests {
@@ -216,6 +230,7 @@ func TestFindVersion(t *testing.T) {
 			result, err := test.driver.FindVersion(test.id, test.version)
 
 			// Assert
+			assert.Equal(t, test.expectNotFound, errors.Is(err, domainerror.ErrProjectNotFound))
 			if test.err != "" {
 				assert.Error(t, err)
 				assert.Contains(t, err.Error(), test.err)
