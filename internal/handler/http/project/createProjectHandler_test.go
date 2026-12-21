@@ -40,6 +40,7 @@ func TestHandle_CreateProjectHandler(t *testing.T) {
 		arrangeContextFunc func(r *http.Request, w http.ResponseWriter) echo.Context
 		arrangeTestFunc    func(h *CreateProjectHandler)
 		assertTestFunc     func(t *testing.T, rec *httptest.ResponseRecorder)
+		assertServiceFunc  func(t *testing.T, h *CreateProjectHandler)
 	}{
 		{
 			desc: "Testing CreateProjectHandler.Handle responding with an error when service is not initialized and is returning a StatusInternalServerError",
@@ -239,6 +240,63 @@ func TestHandle_CreateProjectHandler(t *testing.T) {
 				assert.NoError(t, err)
 				assert.Equal(t, expectedBody, body)
 				assert.Equal(t, http.StatusBadRequest, rec.Code)
+			},
+		},
+		{
+			desc: "Testing CreateProjectHandler.Handle responding with an error when project metadata is set with an invalid version and is returning a StatusBadRequest",
+			handler: NewCreateProjectHandler(
+				service.NewMockCreateProjectService(),
+				logger.NewFakeLogger(),
+			),
+			method: http.MethodPost,
+			path:   "/projects/project-id",
+			arrangeContextFunc: func(r *http.Request, w http.ResponseWriter) echo.Context {
+				// The error in this test case is forced by setting an invalid version in the request.
+				// Validation runs before the file is read and before the service is called.
+				var bodyBuffer bytes.Buffer
+
+				requestParameters := &request.ProjectParameters{
+					Format:  entity.ProjectFormatTarGz,
+					Storage: entity.ProjectTypeLocal,
+					Version: "../../../tmp/evil",
+				}
+
+				requestParametersJSON, err := json.Marshal(requestParameters)
+				if err != nil {
+					t.Fatal(err)
+				}
+
+				multiparWriter := multipart.NewWriter(&bodyBuffer)
+				defer multiparWriter.Close()
+
+				multiparWriter.WriteField(RequestFormProjectMetadataFieldName, string(requestParametersJSON))
+
+				r = httptest.NewRequest(http.MethodPost, "/projects/project-id", &bodyBuffer)
+				r.Header.Set(echo.HeaderContentType, multiparWriter.FormDataContentType())
+
+				c := echo.New().NewContext(r, w)
+				c.SetParamNames("id")
+				c.SetParamValues("project-id")
+
+				return c
+			},
+			// No expectations are arranged on the service mock: Create must not be called.
+			arrangeTestFunc: func(h *CreateProjectHandler) {},
+			assertTestFunc: func(t *testing.T, rec *httptest.ResponseRecorder) {
+				var body *response.ProjectErrorResponse
+				expectedBody := &response.ProjectErrorResponse{
+					Error:  fmt.Sprintf("%s: %s", ErrInvalidRequestMetadata, "invalid project version: ../../../tmp/evil"),
+					Status: http.StatusBadRequest,
+				}
+				err := json.Unmarshal(rec.Body.Bytes(), &body)
+				assert.NoError(t, err)
+				assert.Equal(t, expectedBody, body)
+				assert.Equal(t, http.StatusBadRequest, rec.Code)
+			},
+			assertServiceFunc: func(t *testing.T, h *CreateProjectHandler) {
+				mockService := h.service.(*service.MockCreateProjectService)
+				mockService.AssertExpectations(t)
+				mockService.AssertNotCalled(t, "Create", mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything)
 			},
 		},
 		{
@@ -563,6 +621,10 @@ func TestHandle_CreateProjectHandler(t *testing.T) {
 			err := test.handler.Handle(context)
 			assert.NoError(t, err)
 			test.assertTestFunc(t, rec)
+
+			if test.assertServiceFunc != nil {
+				test.assertServiceFunc(t, test.handler)
+			}
 		})
 
 		t.Run(fmt.Sprintf("OpenAPI %s", test.desc), func(t *testing.T) {
