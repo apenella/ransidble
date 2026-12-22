@@ -156,6 +156,10 @@ func (db *DatabaseDriver) FindV2(id string) ([]*entity.Project, error) {
 
 	rs, err = db.readV2(id)
 	if err != nil {
+		var recordSetNotFound *RecordSetNotFoundError
+		if errors.As(err, &recordSetNotFound) {
+			return nil, fmt.Errorf("%s: %w", ErrReadingRecord, errors.Join(err, domainerror.ErrProjectNotFound))
+		}
 		return nil, fmt.Errorf("%s: %w", ErrReadingRecord, err)
 	}
 
@@ -260,6 +264,74 @@ func errorsAsRecordSetNotFound(err error, target **RecordSetNotFoundError) bool 
 // versions) from the local database.
 func (db *DatabaseDriver) Delete(id string) error {
 	return db.remove(id)
+}
+
+// DeleteVersion deletes a single version of a project from the local
+// database. When the deleted version was the last one in the record-set,
+// the record file is removed; otherwise the remaining record-set is
+// written back. An empty version is an error and is never normalised to
+// the fallback version.
+func (db *DatabaseDriver) DeleteVersion(id, version string) error {
+	var rs *RecordSet
+	var err error
+	var ok bool
+
+	if version == "" {
+		db.logger.Error(
+			ErrVersionIsNotProvided,
+			map[string]interface{}{
+				"component":  "DatabaseDriver.DeleteVersion",
+				"package":    packageName,
+				"project_id": id,
+			},
+		)
+		return fmt.Errorf("%s", ErrVersionIsNotProvided)
+	}
+
+	if id == "" {
+		db.logger.Error(
+			ErrProjectIDIsNotProvided,
+			map[string]interface{}{
+				"component": "DatabaseDriver.DeleteVersion",
+				"package":   packageName,
+			},
+		)
+		return fmt.Errorf("%s", ErrProjectIDIsNotProvided)
+	}
+
+	rs, err = db.readV2(id)
+	if err != nil {
+		var recordSetNotFound *RecordSetNotFoundError
+		if errors.As(err, &recordSetNotFound) {
+			return fmt.Errorf("%s: %w", ErrReadingRecord, errors.Join(err, domainerror.ErrProjectNotFound))
+		}
+		return fmt.Errorf("%s: %w", ErrReadingRecord, err)
+	}
+
+	_, ok = rs.Items[version]
+	if !ok {
+		return fmt.Errorf("%s: %s %s: %s: %w", ErrReadingRecord, ErrProjectVersionNotFound, version, id, domainerror.ErrProjectNotFound)
+	}
+
+	err = rs.DeleteRecord(version)
+	if err != nil {
+		db.logger.Error(
+			fmt.Sprintf("%s: %s", ErrRemovingRecord, err.Error()),
+			map[string]interface{}{
+				"component":       "DatabaseDriver.DeleteVersion",
+				"package":         packageName,
+				"project_id":      id,
+				"project_version": version,
+			},
+		)
+		return fmt.Errorf("%s: %w", ErrRemovingRecord, err)
+	}
+
+	if len(rs.Items) == 0 {
+		return db.remove(id)
+	}
+
+	return db.writeRecordSet(id, version, rs)
 }
 
 // Initialize initializes the local database.
@@ -648,8 +720,6 @@ func (db *DatabaseDriver) writeV2(projectID, projectVersion string, project *ent
 	var err error
 	var record *Record
 	var recordSet *RecordSet
-	var recordSetFile afero.File
-	var recordSetContent []byte
 
 	if projectID == "" {
 		db.logger.Error(
@@ -799,6 +869,41 @@ func (db *DatabaseDriver) writeV2(projectID, projectVersion string, project *ent
 		return fmt.Errorf("%s: %w", ErrStoreingRecordInRecordSet, err)
 	}
 
+	return db.writeRecordSet(projectID, projectVersion, recordSet)
+}
+
+// writeRecordSet marshals a record-set and writes it to the local database file for the given project.
+func (db *DatabaseDriver) writeRecordSet(projectID, projectVersion string, recordSet *RecordSet) error {
+	var err error
+	var recordSetFile afero.File
+	var recordSetContent []byte
+
+	if db.fs == nil {
+		db.logger.Error(
+			ErrFilesystemNotInitialized,
+			map[string]interface{}{
+				"component":       "DatabaseDriver.Write",
+				"package":         packageName,
+				"project_id":      projectID,
+				"project_version": projectVersion,
+			},
+		)
+		return fmt.Errorf("%s", ErrFilesystemNotInitialized)
+	}
+
+	if db.path == "" {
+		db.logger.Error(
+			ErrRepositoryPathNotInitialized,
+			map[string]interface{}{
+				"component":       "DatabaseDriver.Write",
+				"package":         packageName,
+				"project_id":      projectID,
+				"project_version": projectVersion,
+			},
+		)
+		return fmt.Errorf("%s", ErrRepositoryPathNotInitialized)
+	}
+
 	recordSetContent, err = json.Marshal(recordSet)
 	if err != nil {
 		db.logger.Error(
@@ -806,7 +911,6 @@ func (db *DatabaseDriver) writeV2(projectID, projectVersion string, project *ent
 			map[string]interface{}{
 				"component":       "DatabaseDriver.Write",
 				"package":         packageName,
-				"project_data":    project,
 				"project_version": projectVersion,
 				"project_id":      projectID,
 			},
@@ -825,7 +929,6 @@ func (db *DatabaseDriver) writeV2(projectID, projectVersion string, project *ent
 			map[string]interface{}{
 				"component":       "DatabaseDriver.Write",
 				"package":         packageName,
-				"project_data":    project,
 				"project_version": projectVersion,
 				"project_id":      projectID,
 			},

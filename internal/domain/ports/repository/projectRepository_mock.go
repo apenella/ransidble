@@ -92,3 +92,9 @@ func (m *MockProjectRepository) Delete(id string) error {
 	args := m.Called(id)
 	return args.Error(0)
 }
+
+// DeleteVersion mock method to delete a project version by ID and version
+func (m *MockProjectRepository) DeleteVersion(id, version string) error {
+	args := m.Called(id, version)
+	return args.Error(0)
+}

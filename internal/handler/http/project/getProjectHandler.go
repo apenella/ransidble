@@ -52,11 +52,12 @@ func (h *GetProjectHandler) Handle(c echo.Context) error {
 
 	id := c.Param("id")
 	if id == "" {
+		errorMsg = domainerror.NewProjectIDNotProvidedError(fmt.Errorf("project id not provided")).Error()
 		errorResponse = &response.ProjectErrorResponse{
-			Error:  ErrProjectIDNotProvided,
+			Error:  errorMsg,
 			Status: http.StatusBadRequest,
 		}
-		h.logger.Error(ErrProjectIDNotProvided, map[string]interface{}{
+		h.logger.Error(errorMsg, map[string]interface{}{
 			"component": "GetProjectHandler.Handle",
 			"package":   "github.com/apenella/ransidble/internal/handler/http/project",
 		})
@@ -71,7 +72,7 @@ func (h *GetProjectHandler) Handle(c echo.Context) error {
 			"project_id": id,
 		})
 
-	project, err := h.service.GetProject(id)
+	projects, err := h.service.GetProject(id)
 	if err != nil {
 		httpStatus = http.StatusInternalServerError
 		projectErrorResponseStatus = http.StatusInternalServerError
@@ -102,7 +103,10 @@ func (h *GetProjectHandler) Handle(c echo.Context) error {
 	}
 
 	projectMapper := mapper.NewProjectMapper()
-	projectResponse := projectMapper.ToProjectResponse(project)
+	projectResponses := make([]*response.ProjectResponse, 0, len(projects))
+	for _, project := range projects {
+		projectResponses = append(projectResponses, projectMapper.ToProjectResponse(project))
+	}
 
-	return c.JSON(http.StatusOK, projectResponse)
+	return c.JSON(http.StatusOK, projectResponses)
 }

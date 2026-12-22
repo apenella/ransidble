@@ -49,11 +49,11 @@ func TestHandle_CreateProjectHandler(t *testing.T) {
 				logger.NewFakeLogger(),
 			),
 			method: http.MethodPost,
-			path:   "/projects/project-id",
+			path:   "/projects/project-id/versions/v1.0.0",
 			arrangeContextFunc: func(r *http.Request, w http.ResponseWriter) echo.Context {
 				c := echo.New().NewContext(r, w)
-				c.SetParamNames("id")
-				c.SetParamValues("project-id")
+				c.SetParamNames("id", "version")
+				c.SetParamValues("project-id", "v1.0.0")
 				return c
 			},
 			arrangeTestFunc: func(h *CreateProjectHandler) {},
@@ -77,14 +77,14 @@ func TestHandle_CreateProjectHandler(t *testing.T) {
 				logger.NewFakeLogger(),
 			),
 			method: http.MethodPost,
-			path:   "/projects/project-id",
+			path:   "/projects/project-id/versions/v1.0.0",
 			arrangeContextFunc: func(r *http.Request, w http.ResponseWriter) echo.Context {
 				// The error in this test case if forced by sending an empty body
-				r = httptest.NewRequest(http.MethodPost, "/projects/project-id", nil)
+				r = httptest.NewRequest(http.MethodPost, "/projects/project-id/versions/v1.0.0", nil)
 
 				c := echo.New().NewContext(r, w)
-				c.SetParamNames("id")
-				c.SetParamValues("project-id")
+				c.SetParamNames("id", "version")
+				c.SetParamValues("project-id", "v1.0.0")
 
 				return c
 			},
@@ -109,7 +109,7 @@ func TestHandle_CreateProjectHandler(t *testing.T) {
 				logger.NewFakeLogger(),
 			),
 			method: http.MethodPost,
-			path:   "/projects/project-id",
+			path:   "/projects/project-id/versions/v1.0.0",
 			arrangeContextFunc: func(r *http.Request, w http.ResponseWriter) echo.Context {
 				// The error in this test case if forced by sending a wrong JSON
 				var bodyBuffer bytes.Buffer
@@ -119,12 +119,12 @@ func TestHandle_CreateProjectHandler(t *testing.T) {
 
 				multiparWriter.WriteField(RequestFormProjectMetadataFieldName, "{")
 
-				r = httptest.NewRequest(http.MethodPost, "/projects/project-id", &bodyBuffer)
+				r = httptest.NewRequest(http.MethodPost, "/projects/project-id/versions/v1.0.0", &bodyBuffer)
 				r.Header.Set(echo.HeaderContentType, multiparWriter.FormDataContentType())
 
 				c := echo.New().NewContext(r, w)
-				c.SetParamNames("id")
-				c.SetParamValues("project-id")
+				c.SetParamNames("id", "version")
+				c.SetParamValues("project-id", "v1.0.0")
 
 				return c
 			},
@@ -149,7 +149,7 @@ func TestHandle_CreateProjectHandler(t *testing.T) {
 				logger.NewFakeLogger(),
 			),
 			method: http.MethodPost,
-			path:   "/projects/project-id",
+			path:   "/projects/project-id/versions/v1.0.0",
 			arrangeContextFunc: func(r *http.Request, w http.ResponseWriter) echo.Context {
 				// The erorr in test case is forced by setting an invalid format in the request
 
@@ -170,12 +170,12 @@ func TestHandle_CreateProjectHandler(t *testing.T) {
 
 				multiparWriter.WriteField(RequestFormProjectMetadataFieldName, string(requestParametersJSON))
 
-				r = httptest.NewRequest(http.MethodPost, "/projects/project-id", &bodyBuffer)
+				r = httptest.NewRequest(http.MethodPost, "/projects/project-id/versions/v1.0.0", &bodyBuffer)
 				r.Header.Set(echo.HeaderContentType, multiparWriter.FormDataContentType())
 
 				c := echo.New().NewContext(r, w)
-				c.SetParamNames("id")
-				c.SetParamValues("project-id")
+				c.SetParamNames("id", "version")
+				c.SetParamValues("project-id", "v1.0.0")
 
 				return c
 			},
@@ -199,7 +199,7 @@ func TestHandle_CreateProjectHandler(t *testing.T) {
 				logger.NewFakeLogger(),
 			),
 			method: http.MethodPost,
-			path:   "/projects/project-id",
+			path:   "/projects/project-id/versions/v1.0.0",
 			arrangeContextFunc: func(r *http.Request, w http.ResponseWriter) echo.Context {
 				// The erorr in test case is forced by setting an invalid storage in the request
 
@@ -220,12 +220,12 @@ func TestHandle_CreateProjectHandler(t *testing.T) {
 
 				multiparWriter.WriteField(RequestFormProjectMetadataFieldName, string(requestParametersJSON))
 
-				r = httptest.NewRequest(http.MethodPost, "/projects/project-id", &bodyBuffer)
+				r = httptest.NewRequest(http.MethodPost, "/projects/project-id/versions/v1.0.0", &bodyBuffer)
 				r.Header.Set(echo.HeaderContentType, multiparWriter.FormDataContentType())
 
 				c := echo.New().NewContext(r, w)
-				c.SetParamNames("id")
-				c.SetParamValues("project-id")
+				c.SetParamNames("id", "version")
+				c.SetParamValues("project-id", "v1.0.0")
 
 				return c
 			},
@@ -249,16 +249,15 @@ func TestHandle_CreateProjectHandler(t *testing.T) {
 				logger.NewFakeLogger(),
 			),
 			method: http.MethodPost,
-			path:   "/projects/project-id",
+			path:   "/projects/project-id/versions/.hidden",
 			arrangeContextFunc: func(r *http.Request, w http.ResponseWriter) echo.Context {
-				// The error in this test case is forced by setting an invalid version in the request.
+				// The error in this test case is forced by setting an invalid version in the URI.
 				// Validation runs before the file is read and before the service is called.
 				var bodyBuffer bytes.Buffer
 
 				requestParameters := &request.ProjectParameters{
 					Format:  entity.ProjectFormatTarGz,
 					Storage: entity.ProjectTypeLocal,
-					Version: "../../../tmp/evil",
 				}
 
 				requestParametersJSON, err := json.Marshal(requestParameters)
@@ -271,12 +270,12 @@ func TestHandle_CreateProjectHandler(t *testing.T) {
 
 				multiparWriter.WriteField(RequestFormProjectMetadataFieldName, string(requestParametersJSON))
 
-				r = httptest.NewRequest(http.MethodPost, "/projects/project-id", &bodyBuffer)
+				r = httptest.NewRequest(http.MethodPost, "/projects/project-id/versions/.hidden", &bodyBuffer)
 				r.Header.Set(echo.HeaderContentType, multiparWriter.FormDataContentType())
 
 				c := echo.New().NewContext(r, w)
-				c.SetParamNames("id")
-				c.SetParamValues("project-id")
+				c.SetParamNames("id", "version")
+				c.SetParamValues("project-id", ".hidden")
 
 				return c
 			},
@@ -285,7 +284,7 @@ func TestHandle_CreateProjectHandler(t *testing.T) {
 			assertTestFunc: func(t *testing.T, rec *httptest.ResponseRecorder) {
 				var body *response.ProjectErrorResponse
 				expectedBody := &response.ProjectErrorResponse{
-					Error:  fmt.Sprintf("%s: %s", ErrInvalidRequestMetadata, "invalid project version: ../../../tmp/evil"),
+					Error:  fmt.Sprintf("%s: %s", ErrInvalidRequestMetadata, "invalid project version: .hidden"),
 					Status: http.StatusBadRequest,
 				}
 				err := json.Unmarshal(rec.Body.Bytes(), &body)
@@ -306,7 +305,7 @@ func TestHandle_CreateProjectHandler(t *testing.T) {
 				logger.NewFakeLogger(),
 			),
 			method: http.MethodPost,
-			path:   "/projects/project-id",
+			path:   "/projects/project-id/versions/v1.0.0",
 			arrangeContextFunc: func(r *http.Request, w http.ResponseWriter) echo.Context {
 				var bodyBuffer bytes.Buffer
 
@@ -325,12 +324,12 @@ func TestHandle_CreateProjectHandler(t *testing.T) {
 
 				multiparWriter.WriteField(RequestFormProjectMetadataFieldName, string(requestParametersJSON))
 
-				r = httptest.NewRequest(http.MethodPost, "/projects/project-id", &bodyBuffer)
+				r = httptest.NewRequest(http.MethodPost, "/projects/project-id/versions/v1.0.0", &bodyBuffer)
 				r.Header.Set(echo.HeaderContentType, multiparWriter.FormDataContentType())
 
 				c := echo.New().NewContext(r, w)
-				c.SetParamNames("id")
-				c.SetParamValues("project-id")
+				c.SetParamNames("id", "version")
+				c.SetParamValues("project-id", "v1.0.0")
 				return c
 			},
 			arrangeTestFunc: func(h *CreateProjectHandler) {},
@@ -353,7 +352,7 @@ func TestHandle_CreateProjectHandler(t *testing.T) {
 				logger.NewFakeLogger(),
 			),
 			method: http.MethodPost,
-			path:   "/projects/project-id",
+			path:   "/projects/project-id/versions/v1.0.0",
 			arrangeContextFunc: func(r *http.Request, w http.ResponseWriter) echo.Context {
 				var bodyBuffer bytes.Buffer
 
@@ -382,12 +381,12 @@ func TestHandle_CreateProjectHandler(t *testing.T) {
 					t.Fatal(err)
 				}
 
-				r = httptest.NewRequest(http.MethodPost, "/projects/project-id", &bodyBuffer)
+				r = httptest.NewRequest(http.MethodPost, "/projects/project-id/versions/v1.0.0", &bodyBuffer)
 				r.Header.Set(echo.HeaderContentType, multiparWriter.FormDataContentType())
 
 				c := echo.New().NewContext(r, w)
-				c.SetParamNames("id")
-				c.SetParamValues("project-id")
+				c.SetParamNames("id", "version")
+				c.SetParamValues("project-id", "v1.0.0")
 
 				return c
 			},
@@ -397,7 +396,7 @@ func TestHandle_CreateProjectHandler(t *testing.T) {
 					entity.ProjectFormatTarGz,
 					entity.ProjectTypeLocal,
 					"project-id",
-					"",
+					"v1.0.0",
 					mock.Anything,
 				).Return(fmt.Errorf("error opening project file"))
 			},
@@ -420,7 +419,7 @@ func TestHandle_CreateProjectHandler(t *testing.T) {
 				logger.NewFakeLogger(),
 			),
 			method: http.MethodPost,
-			path:   "/projects/project-id",
+			path:   "/projects/project-id/versions/v1.0.0",
 			arrangeContextFunc: func(r *http.Request, w http.ResponseWriter) echo.Context {
 				var bodyBuffer bytes.Buffer
 
@@ -449,12 +448,12 @@ func TestHandle_CreateProjectHandler(t *testing.T) {
 					t.Fatal(err)
 				}
 
-				r = httptest.NewRequest(http.MethodPost, "/projects/project-id", &bodyBuffer)
+				r = httptest.NewRequest(http.MethodPost, "/projects/project-id/versions/v1.0.0", &bodyBuffer)
 				r.Header.Set(echo.HeaderContentType, multiparWriter.FormDataContentType())
 
 				c := echo.New().NewContext(r, w)
-				c.SetParamNames("id")
-				c.SetParamValues("project-id")
+				c.SetParamNames("id", "version")
+				c.SetParamValues("project-id", "v1.0.0")
 
 				return c
 			},
@@ -464,7 +463,7 @@ func TestHandle_CreateProjectHandler(t *testing.T) {
 					entity.ProjectFormatTarGz,
 					entity.ProjectTypeLocal,
 					"project-id",
-					"",
+					"v1.0.0",
 					mock.Anything,
 				).Return(
 					domainerror.NewProjectAlreadyExistsError(
@@ -485,13 +484,13 @@ func TestHandle_CreateProjectHandler(t *testing.T) {
 			},
 		},
 		{
-			desc: "Testing CreateProjectHandler.Handle request without version success and it is returning a StatusCreated",
+			desc: "Testing CreateProjectHandler.Handle responding with an error when project version is not provided and is returning a StatusBadRequest",
 			handler: NewCreateProjectHandler(
 				service.NewMockCreateProjectService(),
 				logger.NewFakeLogger(),
 			),
 			method: http.MethodPost,
-			path:   "/projects/project-id",
+			path:   "/projects/project-id/versions/v1.0.0",
 			arrangeContextFunc: func(r *http.Request, w http.ResponseWriter) echo.Context {
 				var bodyBuffer bytes.Buffer
 
@@ -520,27 +519,31 @@ func TestHandle_CreateProjectHandler(t *testing.T) {
 					t.Fatal(err)
 				}
 
-				r = httptest.NewRequest(http.MethodPost, "/projects/project-id", &bodyBuffer)
+				r = httptest.NewRequest(http.MethodPost, "/projects/project-id/versions/v1.0.0", &bodyBuffer)
 				r.Header.Set(echo.HeaderContentType, multipartWriter.FormDataContentType())
 
 				c := echo.New().NewContext(r, w)
-				c.SetParamNames("id")
-				c.SetParamValues("project-id")
+				c.SetParamNames("id", "version")
+				c.SetParamValues("project-id", "")
 				return c
 			},
-			arrangeTestFunc: func(h *CreateProjectHandler) {
-				h.service.(*service.MockCreateProjectService).On(
-					"Create",
-					entity.ProjectFormatTarGz,
-					entity.ProjectTypeLocal,
-					"project-id",
-					"",
-					mock.Anything,
-				).Return(nil)
-			},
+			// No expectations are arranged on the service mock: Create must not be called.
+			arrangeTestFunc: func(h *CreateProjectHandler) {},
 			assertTestFunc: func(t *testing.T, rec *httptest.ResponseRecorder) {
-				assert.Equal(t, http.StatusCreated, rec.Code)
-				assert.Equal(t, rec.Header().Get("Location"), "/projects/project-id")
+				var body *response.ProjectErrorResponse
+				expectedBody := &response.ProjectErrorResponse{
+					Error:  domainerror.ErrProjectVersionNotProvided.Error(),
+					Status: http.StatusBadRequest,
+				}
+				err := json.Unmarshal(rec.Body.Bytes(), &body)
+				assert.NoError(t, err)
+				assert.Equal(t, expectedBody, body)
+				assert.Equal(t, http.StatusBadRequest, rec.Code)
+			},
+			assertServiceFunc: func(t *testing.T, h *CreateProjectHandler) {
+				mockService := h.service.(*service.MockCreateProjectService)
+				mockService.AssertExpectations(t)
+				mockService.AssertNotCalled(t, "Create", mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything)
 			},
 		},
 		{
@@ -550,14 +553,13 @@ func TestHandle_CreateProjectHandler(t *testing.T) {
 				logger.NewFakeLogger(),
 			),
 			method: http.MethodPost,
-			path:   "/projects/project-id",
+			path:   "/projects/project-id/versions/1.0.0",
 			arrangeContextFunc: func(r *http.Request, w http.ResponseWriter) echo.Context {
 				var bodyBuffer bytes.Buffer
 
 				requestParameters := &request.ProjectParameters{
 					Format:  entity.ProjectFormatTarGz,
 					Storage: entity.ProjectTypeLocal,
-					Version: "1.0.0",
 				}
 
 				requestParametersJSON, err := json.Marshal(requestParameters)
@@ -580,12 +582,12 @@ func TestHandle_CreateProjectHandler(t *testing.T) {
 					t.Fatal(err)
 				}
 
-				r = httptest.NewRequest(http.MethodPost, "/projects/project-id", &bodyBuffer)
+				r = httptest.NewRequest(http.MethodPost, "/projects/project-id/versions/1.0.0", &bodyBuffer)
 				r.Header.Set(echo.HeaderContentType, multiparWriter.FormDataContentType())
 
 				c := echo.New().NewContext(r, w)
-				c.SetParamNames("id")
-				c.SetParamValues("project-id")
+				c.SetParamNames("id", "version")
+				c.SetParamValues("project-id", "1.0.0")
 				return c
 			},
 			arrangeTestFunc: func(h *CreateProjectHandler) {
@@ -600,7 +602,7 @@ func TestHandle_CreateProjectHandler(t *testing.T) {
 			},
 			assertTestFunc: func(t *testing.T, rec *httptest.ResponseRecorder) {
 				assert.Equal(t, http.StatusCreated, rec.Code)
-				assert.Equal(t, rec.Header().Get("Location"), "/projects/project-id")
+				assert.Equal(t, rec.Header().Get("Location"), "/projects/project-id/versions/1.0.0")
 			},
 		},
 	}

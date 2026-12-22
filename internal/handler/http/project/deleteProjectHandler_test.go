@@ -69,7 +69,7 @@ func TestHandle_DeleteProjectHandler(t *testing.T) {
 			assertTestFunc: func(t *testing.T, rec *httptest.ResponseRecorder) {
 				var body *response.ProjectErrorResponse
 				expectedBody := &response.ProjectErrorResponse{
-					Error:  ErrProjectIDNotProvided,
+					Error:  domainerror.NewProjectIDNotProvidedError(fmt.Errorf("project id not provided")).Error(),
 					Status: http.StatusBadRequest,
 				}
 

@@ -10,4 +10,6 @@ type ProjectResponse struct {
 	Reference string `json:"reference" validate:"required"`
 	// Storage represents the project type
 	Storage string `json:"storage" validate:"required"`
+	// Version represents the project version
+	Version string `json:"version" validate:"required"`
 }

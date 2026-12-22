@@ -10,20 +10,52 @@ type MockGetProjectService struct {
 	mock.Mock
 }
 
+// Ensure MockGetProjectService implements the GetProjectServicer interface
+var _ GetProjectServicer = (*MockGetProjectService)(nil)
+
 // NewMockGetProjectService creates a new MockGetProjectService
 func NewMockGetProjectService() *MockGetProjectService {
 	return &MockGetProjectService{}
 }
 
 // GetProject method to get a project
-func (m *MockGetProjectService) GetProject(id string) (*entity.Project, error) {
-
+func (m *MockGetProjectService) GetProject(id string) ([]*entity.Project, error) {
+	var projects []*entity.Project
 	args := m.Called(id)
-	return args.Get(0).(*entity.Project), args.Error(1)
+
+	if args.Get(0) == nil {
+		projects = nil
+	} else {
+		projects = args.Get(0).([]*entity.Project)
+	}
+
+	return projects, args.Error(1)
 }
 
 // GetProjectsList method to get a list of projects
 func (m *MockGetProjectService) GetProjectsList() ([]*entity.Project, error) {
+	var projects []*entity.Project
 	args := m.Called()
-	return args.Get(0).([]*entity.Project), args.Error(1)
+
+	if args.Get(0) == nil {
+		projects = nil
+	} else {
+		projects = args.Get(0).([]*entity.Project)
+	}
+
+	return projects, args.Error(1)
+}
+
+// GetProjectVersion method to get a project version
+func (m *MockGetProjectService) GetProjectVersion(id, version string) (*entity.Project, error) {
+	var project *entity.Project
+	args := m.Called(id, version)
+
+	if args.Get(0) == nil {
+		project = nil
+	} else {
+		project = args.Get(0).(*entity.Project)
+	}
+
+	return project, args.Error(1)
 }

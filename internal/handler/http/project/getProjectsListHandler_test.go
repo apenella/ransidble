@@ -65,16 +65,25 @@ func TestHandle_GetProjectListHandler(t *testing.T) {
 			arrangeTestFunc: func(h *GetProjectListHandler) {
 				h.service.(*service.MockGetProjectService).On("GetProjectsList").Return([]*entity.Project{
 					{
+						Format:    "targz",
 						Name:      "project1",
-						Format:    "plain",
-						Reference: "project1",
+						Reference: "project1-latest.tar.gz",
 						Storage:   "local",
+						Version:   "latest",
 					},
 					{
-						Name:      "project2",
-						Format:    "plain",
-						Reference: "project2",
+						Format:    "targz",
+						Name:      "project1",
+						Reference: "project1-v1.0.0.tar.gz",
 						Storage:   "local",
+						Version:   "v1.0.0",
+					},
+					{
+						Format:    "targz",
+						Name:      "project2",
+						Reference: "project2-v2.0.0.tar.gz",
+						Storage:   "local",
+						Version:   "v2.0.0",
 					},
 				}, nil)
 			},
@@ -82,16 +91,25 @@ func TestHandle_GetProjectListHandler(t *testing.T) {
 				var body []*response.ProjectResponse
 				expectedBody := []*response.ProjectResponse{
 					{
+						Format:    "targz",
 						Name:      "project1",
-						Format:    "plain",
-						Reference: "project1",
+						Reference: "project1-latest.tar.gz",
 						Storage:   "local",
+						Version:   "latest",
 					},
 					{
-						Name:      "project2",
-						Format:    "plain",
-						Reference: "project2",
+						Format:    "targz",
+						Name:      "project1",
+						Reference: "project1-v1.0.0.tar.gz",
 						Storage:   "local",
+						Version:   "v1.0.0",
+					},
+					{
+						Format:    "targz",
+						Name:      "project2",
+						Reference: "project2-v2.0.0.tar.gz",
+						Storage:   "local",
+						Version:   "v2.0.0",
 					},
 				}
 				err := json.Unmarshal(rec.Body.Bytes(), &body)

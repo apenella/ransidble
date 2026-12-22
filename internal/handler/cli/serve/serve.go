@@ -160,6 +160,8 @@ func NewCommand(config *configuration.Configuration) *cobra.Command {
 			getProjectService := projectService.NewGetProjectService(projectsRepository, log)
 			getProjectHandler := projectHandler.NewGetProjectHandler(getProjectService, log)
 			getProjectListHandler := projectHandler.NewGetProjectListHandler(getProjectService, log)
+			getProjectVersionsHandler := projectHandler.NewGetProjectVersionsHandler(getProjectService, log)
+			getProjectVersionHandler := projectHandler.NewGetProjectVersionHandler(getProjectService, log)
 
 			storeFactory := store.NewFactory()
 			localStorageStore := store.NewLocalStorage(
@@ -193,6 +195,7 @@ func NewCommand(config *configuration.Configuration) *cobra.Command {
 			)
 
 			deleteProjectHandler := projectHandler.NewDeleteProjectHandler(deleteProjectService, log)
+			deleteProjectVersionHandler := projectHandler.NewDeleteProjectVersionHandler(deleteProjectService, log)
 
 			router := echo.New()
 			router.Use(middleware.Logger())
@@ -205,7 +208,10 @@ func NewCommand(config *configuration.Configuration) *cobra.Command {
 			router.GET(server.GetTaskPath, getTaskHandler.Handle)
 			router.GET(server.GetProjectPath, getProjectHandler.Handle)
 			router.GET(server.GetProjectsPath, getProjectListHandler.Handle)
+			router.GET(server.GetProjectVersionsPath, getProjectVersionsHandler.Handle)
+			router.GET(server.GetProjectVersionPath, getProjectVersionHandler.Handle)
 			router.DELETE(server.DeleteProjectPath, deleteProjectHandler.Handle)
+			router.DELETE(server.DeleteProjectVersionPath, deleteProjectVersionHandler.Handle)
 
 			go func() {
 				errStartDispatcher := dispatcher.Start(cmd.Context())

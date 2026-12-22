@@ -112,7 +112,7 @@ func (suite *SuiteGetProjectsList) TestGetProjectLists() {
 				getProjectListHandler := projectHandler.NewGetProjectListHandler(getProjectService, log)
 				suite.router.GET(http.GetProjectsPath, getProjectListHandler.Handle)
 			},
-			expectedBody:       "[{\"format\":\"targz\",\"name\":\"project-3\",\"reference\":\"project-3.tar.gz\",\"storage\":\"local\"},{\"format\":\"targz\",\"name\":\"project-4\",\"reference\":\"project-4.tar.gz\",\"storage\":\"local\"}]",
+			expectedBody:       "[{\"format\":\"targz\",\"name\":\"project-3\",\"reference\":\"project-3.tar.gz\",\"storage\":\"local\",\"version\":\"latest\"},{\"format\":\"targz\",\"name\":\"project-4\",\"reference\":\"project-4.tar.gz\",\"storage\":\"local\",\"version\":\"latest\"}]",
 			expectedStatusCode: nethttp.StatusOK,
 		},
 		{

@@ -25,5 +25,6 @@ func (m *ProjectMapper) ToProjectResponse(project *entity.Project) *response.Pro
 		Name:      project.Name,
 		Reference: project.Reference,
 		Storage:   project.Storage,
+		Version:   project.Version,
 	}
 }

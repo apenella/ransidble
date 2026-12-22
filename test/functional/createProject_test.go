@@ -107,10 +107,10 @@ func (suite *SuiteCreateProject) TestCreateProject() {
 				var expectedBody string
 
 				method := "POST"
-				url := "http://localhost:8080/projects/project-1"
+				url := "http://localhost:8080/projects/project-1/versions/v1.0.0"
 				expectedStatusCode := nethttp.StatusCreated
 				expectedHttpHeaders := map[string]string{
-					"Location": "/projects/project-1",
+					"Location": "/projects/project-1/versions/v1.0.0",
 				}
 
 				input := &InputFunctionalTest{
@@ -197,7 +197,7 @@ func (suite *SuiteCreateProject) TestCreateProject() {
 				var bodyBuffer bytes.Buffer
 
 				method := "POST"
-				url := "http://localhost:8080/projects/project-1"
+				url := "http://localhost:8080/projects/project-1/versions/v1.0.0"
 				expectedStatusCode := nethttp.StatusBadRequest
 				expectedHttpHeaders := map[string]string{}
 				expectedBody := "{\"id\":\"\",\"error\":\"project metadata not provided in the request\",\"status\":400}"
@@ -275,7 +275,7 @@ func (suite *SuiteCreateProject) TestCreateProject() {
 				var bodyBuffer bytes.Buffer
 
 				method := "POST"
-				url := "http://localhost:8080/projects/project-1"
+				url := "http://localhost:8080/projects/project-1/versions/v1.0.0"
 				expectedStatusCode := nethttp.StatusBadRequest
 				expectedHttpHeaders := map[string]string{}
 				expectedBody := "{\"id\":\"\",\"error\":\"error reading project file field: http: no such file\",\"status\":400}"

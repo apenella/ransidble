@@ -19,14 +19,17 @@ type ProjectRepositoryFactory interface {
 // version, and FindVersion returns one specific version (the fallback
 // version when version is empty). Store writes (creating or overwriting)
 // a version, SafeStore writes only if that (id, version) does not exist
-// yet. The explicit version parameter is authoritative and is synced
-// onto project.Version by implementations.
+// yet. Delete removes the whole record-set for a project id, while
+// DeleteVersion removes only one version from it. The explicit version
+// parameter is authoritative and is synced onto project.Version by
+// implementations.
 type ProjectRepository interface {
 	Find(id string) (*entity.Project, error)
 	FindV2(id string) ([]*entity.Project, error)
 	FindVersion(id, version string) (*entity.Project, error)
 	FindAll() ([]*entity.Project, error)
 	Delete(id string) error
+	DeleteVersion(id, version string) error
 	Store(id, version string, project *entity.Project) error
 	SafeStore(id, version string, project *entity.Project) error
 }

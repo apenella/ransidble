@@ -84,11 +84,11 @@ func TestCreateProjectService_Create(t *testing.T) {
 			},
 		},
 		{
-			desc:                 "Testing create a project on the CreateProjectService without providing a version",
+			desc:                 "Testing create a project on the CreateProjectService with explicit latest version",
 			format:               "targz",
 			storage:              "local",
 			projectID:            "project-id",
-			projectVersion:       "",
+			projectVersion:       "latest",
 			projectContentReader: fileReader,
 			err:                  nil,
 			service: NewCreateProjectService(
@@ -117,7 +117,7 @@ func TestCreateProjectService_Create(t *testing.T) {
 						Version:   "latest",
 						Format:    "targz",
 						Storage:   "local",
-						Reference: "project-id.tar.gz",
+						Reference: "project-id-latest.tar.gz",
 					},
 				).Return(nil)
 
@@ -128,7 +128,7 @@ func TestCreateProjectService_Create(t *testing.T) {
 						Version:   "latest",
 						Format:    "targz",
 						Storage:   "local",
-						Reference: "project-id.tar.gz",
+						Reference: "project-id-latest.tar.gz",
 					},
 					fileReader,
 				).Return(nil)
@@ -138,11 +138,30 @@ func TestCreateProjectService_Create(t *testing.T) {
 			},
 		},
 		{
-			desc:                 "Testing create a plain project on the CreateProjectService without providing a version",
-			format:               "plain",
+			desc:                 "Testing an error creating a project on the CreateProjectService service when the project version is not provided",
+			format:               "targz",
 			storage:              "local",
 			projectID:            "project-id",
 			projectVersion:       "",
+			projectContentReader: fileReader,
+			err: domainerror.NewProjectVersionNotProvidedError(
+				domainerror.ErrProjectVersionNotProvided,
+			),
+			service: NewCreateProjectService(
+				repository.NewMockProjectRepository(),
+				repository.NewMockProjectSourceCodeStorageFactory(),
+				logger.NewFakeLogger(),
+			),
+			// No repository/storage expectations: the missing version must
+			// be rejected before any repository or storage access.
+			arrangeFunc: func(t *testing.T, service *CreateProjectService) {},
+		},
+		{
+			desc:                 "Testing create a plain project on the CreateProjectService with explicit latest version",
+			format:               "plain",
+			storage:              "local",
+			projectID:            "project-id",
+			projectVersion:       "latest",
 			projectContentReader: fileReader,
 			err:                  nil,
 			service: NewCreateProjectService(
@@ -171,7 +190,7 @@ func TestCreateProjectService_Create(t *testing.T) {
 						Version:   "latest",
 						Format:    "plain",
 						Storage:   "local",
-						Reference: "project-id",
+						Reference: "project-id-latest",
 					},
 				).Return(nil)
 
@@ -182,7 +201,7 @@ func TestCreateProjectService_Create(t *testing.T) {
 						Version:   "latest",
 						Format:    "plain",
 						Storage:   "local",
-						Reference: "project-id",
+						Reference: "project-id-latest",
 					},
 					fileReader,
 				).Return(nil)
@@ -252,6 +271,7 @@ func TestCreateProjectService_Create(t *testing.T) {
 			format:               "",
 			storage:              "local",
 			projectID:            "project-id",
+			projectVersion:       "v1.0.0",
 			projectContentReader: fileReader,
 			err:                  fmt.Errorf(ErrProjectFormatNotProvided),
 			service: NewCreateProjectService(
@@ -266,6 +286,7 @@ func TestCreateProjectService_Create(t *testing.T) {
 			format:               "plain",
 			storage:              "",
 			projectID:            "project-id",
+			projectVersion:       "v1.0.0",
 			projectContentReader: fileReader,
 			err:                  fmt.Errorf(ErrProjectStorageNotProvided),
 			service: NewCreateProjectService(
@@ -281,6 +302,7 @@ func TestCreateProjectService_Create(t *testing.T) {
 			storage:              "local",
 			projectContentReader: nil,
 			projectID:            "project",
+			projectVersion:       "v1.0.0",
 			err:                  fmt.Errorf(ErrProjectContentReaderNotProvided),
 			service: NewCreateProjectService(
 				repository.NewMockProjectRepository(),
@@ -295,6 +317,7 @@ func TestCreateProjectService_Create(t *testing.T) {
 			storage:              "local",
 			projectContentReader: fileReader,
 			projectID:            "",
+			projectVersion:       "v1.0.0",
 			err: domainerror.NewProjectIDNotProvidedError(
 				fmt.Errorf(ErrProjectIDNotProvided),
 			),
@@ -311,6 +334,7 @@ func TestCreateProjectService_Create(t *testing.T) {
 			storage:              "local",
 			projectContentReader: fileReader,
 			projectID:            "project-id",
+			projectVersion:       "v1.0.0",
 			err:                  fmt.Errorf(ErrStorageHandlerNotInitialized),
 			service: NewCreateProjectService(
 				repository.NewMockProjectRepository(),
@@ -325,6 +349,7 @@ func TestCreateProjectService_Create(t *testing.T) {
 			storage:              "local",
 			projectContentReader: fileReader,
 			projectID:            "project-id",
+			projectVersion:       "v1.0.0",
 			err:                  fmt.Errorf(ErrProjectRepositoryNotInitialized),
 			service: NewCreateProjectService(
 				nil,
@@ -339,6 +364,7 @@ func TestCreateProjectService_Create(t *testing.T) {
 			storage:              "local",
 			projectContentReader: fileReader,
 			projectID:            "project-id",
+			projectVersion:       "v1.0.0",
 			err: fmt.Errorf(
 				"%s: %s",
 				ErrProjectFormatNotSupported,
@@ -357,6 +383,7 @@ func TestCreateProjectService_Create(t *testing.T) {
 			storage:              "local",
 			projectContentReader: fileReader,
 			projectID:            "project-id",
+			projectVersion:       "latest",
 			err: domainerror.NewProjectAlreadyExistsError(
 				fmt.Errorf(ErrProjectAlreadyExists),
 			),
@@ -378,7 +405,7 @@ func TestCreateProjectService_Create(t *testing.T) {
 					Version:   "latest",
 					Format:    "plain",
 					Storage:   "local",
-					Reference: "project-id.tar.gz",
+					Reference: "project-id-latest",
 				}, nil)
 			},
 		},
@@ -411,6 +438,7 @@ func TestCreateProjectService_Create(t *testing.T) {
 			storage:              "non-supported-storage",
 			projectContentReader: fileReader,
 			projectID:            "project-id",
+			projectVersion:       "v1.0.0",
 			err: fmt.Errorf(
 				"%s: %s",
 				ErrProjectStorageNotSupported, "invalid storage type: non-supported-storage",
@@ -448,6 +476,7 @@ func TestCreateProjectService_Create(t *testing.T) {
 			storage:              "local",
 			projectContentReader: fileReader,
 			projectID:            "project-id",
+			projectVersion:       "latest",
 			err:                  fmt.Errorf(ErrStorageHandlerNotFound),
 			service: NewCreateProjectService(
 				repository.NewMockProjectRepository(),
@@ -472,6 +501,7 @@ func TestCreateProjectService_Create(t *testing.T) {
 			storage:              "local",
 			projectContentReader: fileReader,
 			projectID:            "project-id",
+			projectVersion:       "latest",
 			err:                  fmt.Errorf("%s: %s", ErrStoringProject, "storing project fails"),
 			service: NewCreateProjectService(
 				repository.NewMockProjectRepository(),
@@ -497,7 +527,7 @@ func TestCreateProjectService_Create(t *testing.T) {
 					&entity.Project{
 						Format:    "targz",
 						Name:      "project-id",
-						Reference: "project-id.tar.gz",
+						Reference: "project-id-latest.tar.gz",
 						Storage:   "local",
 						Version:   "latest",
 					},
@@ -510,6 +540,7 @@ func TestCreateProjectService_Create(t *testing.T) {
 			storage:              "local",
 			projectContentReader: fileReader,
 			projectID:            "project-id",
+			projectVersion:       "latest",
 			err:                  fmt.Errorf("%s: %s", ErrStoringProject, "storing project fails"),
 			service: NewCreateProjectService(
 				repository.NewMockProjectRepository(),
@@ -535,7 +566,7 @@ func TestCreateProjectService_Create(t *testing.T) {
 					&entity.Project{
 						Format:    "targz",
 						Name:      "project-id",
-						Reference: "project-id.tar.gz",
+						Reference: "project-id-latest.tar.gz",
 						Storage:   "local",
 						Version:   "latest",
 					},
@@ -546,7 +577,7 @@ func TestCreateProjectService_Create(t *testing.T) {
 					&entity.Project{
 						Format:    "targz",
 						Name:      "project-id",
-						Reference: "project-id.tar.gz",
+						Reference: "project-id-latest.tar.gz",
 						Storage:   "local",
 						Version:   "latest",
 					},

@@ -68,7 +68,7 @@ func TestHandle_GetProjectHandler(t *testing.T) {
 			assertTestFunc: func(t *testing.T, rec *httptest.ResponseRecorder) {
 				var body *response.ProjectErrorResponse
 				expectedBody := &response.ProjectErrorResponse{
-					Error:  ErrProjectIDNotProvided,
+					Error:  error.NewProjectIDNotProvidedError(fmt.Errorf("project id not provided")).Error(),
 					Status: http.StatusBadRequest,
 				}
 				err := json.Unmarshal(rec.Body.Bytes(), &body)
@@ -91,7 +91,7 @@ func TestHandle_GetProjectHandler(t *testing.T) {
 			},
 			arrangeTestFunc: func(h *GetProjectHandler) {
 				h.service.(*service.MockGetProjectService).On("GetProject", "1").Return(
-					&entity.Project{},
+					[]*entity.Project{},
 					error.NewProjectNotFoundError(errors.New("testing project not found error")),
 				)
 			},
@@ -121,7 +121,7 @@ func TestHandle_GetProjectHandler(t *testing.T) {
 			},
 			arrangeTestFunc: func(h *GetProjectHandler) {
 				h.service.(*service.MockGetProjectService).On("GetProject", "1").Return(
-					&entity.Project{},
+					[]*entity.Project{},
 					error.NewProjectNotProvidedError(errors.New("testing project not provided error")),
 				)
 			},
@@ -151,7 +151,7 @@ func TestHandle_GetProjectHandler(t *testing.T) {
 			},
 			arrangeTestFunc: func(h *GetProjectHandler) {
 				h.service.(*service.MockGetProjectService).On("GetProject", "1").Return(
-					&entity.Project{},
+					[]*entity.Project{},
 					errors.New("testing project unknown error"),
 				)
 			},
@@ -181,22 +181,42 @@ func TestHandle_GetProjectHandler(t *testing.T) {
 			},
 			arrangeTestFunc: func(h *GetProjectHandler) {
 				h.service.(*service.MockGetProjectService).On("GetProject", "1").Return(
-					&entity.Project{
-						Format:    "plain",
-						Name:      "project1",
-						Reference: "project1",
-						Storage:   "local",
+					[]*entity.Project{
+						{
+							Format:    "targz",
+							Name:      "1",
+							Reference: "1-latest.tar.gz",
+							Storage:   "local",
+							Version:   "latest",
+						},
+						{
+							Format:    "targz",
+							Name:      "1",
+							Reference: "1-v1.0.0.tar.gz",
+							Storage:   "local",
+							Version:   "v1.0.0",
+						},
 					},
 					nil,
 				)
 			},
 			assertTestFunc: func(t *testing.T, rec *httptest.ResponseRecorder) {
-				var body *response.ProjectResponse
-				expectedBody := &response.ProjectResponse{
-					Format:    "plain",
-					Name:      "project1",
-					Reference: "project1",
-					Storage:   "local",
+				var body []*response.ProjectResponse
+				expectedBody := []*response.ProjectResponse{
+					{
+						Format:    "targz",
+						Name:      "1",
+						Reference: "1-latest.tar.gz",
+						Storage:   "local",
+						Version:   "latest",
+					},
+					{
+						Format:    "targz",
+						Name:      "1",
+						Reference: "1-v1.0.0.tar.gz",
+						Storage:   "local",
+						Version:   "v1.0.0",
+					},
 				}
 				err := json.Unmarshal(rec.Body.Bytes(), &body)
 				assert.NoError(t, err)

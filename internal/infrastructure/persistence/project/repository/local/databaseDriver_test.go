@@ -1060,3 +1060,125 @@ func TestReadAllV2(t *testing.T) {
 		{Name: "project-2", Reference: "test/projects/project-2", Format: "plain", Storage: "local", Version: "v1.0.0"},
 	}, projectList)
 }
+
+func TestDeleteVersion(t *testing.T) {
+	tests := []struct {
+		desc           string
+		id             string
+		version        string
+		arrangeFunc    func(*testing.T, *DatabaseDriver)
+		assertFunc     func(*testing.T, *DatabaseDriver)
+		err            string
+		expectNotFound bool
+	}{
+		{
+			desc:    "Testing deleting one version of a project keeps the other versions",
+			id:      "project-1",
+			version: "v1.0.0",
+			arrangeFunc: func(t *testing.T, driver *DatabaseDriver) {
+				// Arrange
+				assert.NoError(t, driver.Store("project-1", "v1.0.0", &entity.Project{Name: "project-1", Reference: "project-1-v1.0.0.tar.gz", Format: "targz", Storage: "local"}))
+				assert.NoError(t, driver.Store("project-1", "v2.0.0", &entity.Project{Name: "project-1", Reference: "project-1-v2.0.0.tar.gz", Format: "targz", Storage: "local"}))
+			},
+			assertFunc: func(t *testing.T, driver *DatabaseDriver) {
+				// Assert
+				versions, err := driver.FindV2("project-1")
+				assert.NoError(t, err)
+				assert.Len(t, versions, 1)
+				assert.Equal(t, "v2.0.0", versions[0].Version)
+
+				_, err = driver.FindVersion("project-1", "v1.0.0")
+				assert.ErrorIs(t, err, domainerror.ErrProjectNotFound)
+
+				_, err = driver.fs.Stat(filepath.Join("/repository", "project-1"))
+				assert.NoError(t, err)
+			},
+		},
+		{
+			desc:    "Testing deleting the last version of a project removes the record file",
+			id:      "project-1",
+			version: "v1.0.0",
+			arrangeFunc: func(t *testing.T, driver *DatabaseDriver) {
+				// Arrange
+				assert.NoError(t, driver.Store("project-1", "v1.0.0", &entity.Project{Name: "project-1", Reference: "project-1-v1.0.0.tar.gz", Format: "targz", Storage: "local"}))
+			},
+			assertFunc: func(t *testing.T, driver *DatabaseDriver) {
+				// Assert
+				_, err := driver.fs.Stat(filepath.Join("/repository", "project-1"))
+				assert.ErrorIs(t, err, os.ErrNotExist)
+			},
+		},
+		{
+			desc:    "Testing error deleting a version that does not exist returns a not-found error and keeps existing versions",
+			id:      "project-1",
+			version: "v9.9.9",
+			arrangeFunc: func(t *testing.T, driver *DatabaseDriver) {
+				// Arrange
+				assert.NoError(t, driver.Store("project-1", "v1.0.0", &entity.Project{Name: "project-1", Reference: "project-1-v1.0.0.tar.gz", Format: "targz", Storage: "local"}))
+			},
+			assertFunc: func(t *testing.T, driver *DatabaseDriver) {
+				// Assert
+				versions, err := driver.FindV2("project-1")
+				assert.NoError(t, err)
+				assert.Len(t, versions, 1)
+			},
+			err:            ErrProjectVersionNotFound,
+			expectNotFound: true,
+		},
+		{
+			desc:           "Testing error deleting a version of a project that does not exist returns a not-found error",
+			id:             "notfound",
+			version:        "v1.0.0",
+			err:            ErrReadingRecordNotFound,
+			expectNotFound: true,
+		},
+		{
+			desc:    "Testing error deleting a project version when version is not provided",
+			id:      "project-1",
+			version: "",
+			arrangeFunc: func(t *testing.T, driver *DatabaseDriver) {
+				// Arrange
+				assert.NoError(t, driver.Store("project-1", "latest", &entity.Project{Name: "project-1", Reference: "project-1-latest.tar.gz", Format: "targz", Storage: "local"}))
+			},
+			assertFunc: func(t *testing.T, driver *DatabaseDriver) {
+				// Assert: the empty version must not be normalised to "latest"
+				versions, err := driver.FindV2("project-1")
+				assert.NoError(t, err)
+				assert.Len(t, versions, 1)
+			},
+			err:            ErrVersionIsNotProvided,
+			expectNotFound: false,
+		},
+		{
+			desc:           "Testing error deleting a project version when id is not provided",
+			id:             "",
+			version:        "v1.0.0",
+			err:            ErrProjectIDIsNotProvided,
+			expectNotFound: false,
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.desc, func(t *testing.T) {
+			// Arrange
+			driver := newMemDriver(t)
+			if test.arrangeFunc != nil {
+				test.arrangeFunc(t, driver)
+			}
+
+			// Act
+			err := driver.DeleteVersion(test.id, test.version)
+
+			// Assert
+			assert.Equal(t, test.expectNotFound, errors.Is(err, domainerror.ErrProjectNotFound))
+			if test.err != "" {
+				assert.Error(t, err)
+				assert.Contains(t, err.Error(), test.err)
+			} else {
+				assert.NoError(t, err)
+			}
+			if test.assertFunc != nil {
+				test.assertFunc(t, driver)
+			}
+		})
+	}
+}

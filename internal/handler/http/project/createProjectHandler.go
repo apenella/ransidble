@@ -7,6 +7,7 @@ import (
 	"mime/multipart"
 	"net/http"
 
+	"github.com/apenella/ransidble/internal/domain/core/entity"
 	domainerror "github.com/apenella/ransidble/internal/domain/core/error"
 	"github.com/apenella/ransidble/internal/domain/core/model/request"
 	"github.com/apenella/ransidble/internal/domain/core/model/response"
@@ -48,6 +49,8 @@ func (h *CreateProjectHandler) Handle(c echo.Context) error {
 	var projectFileHeader *multipart.FileHeader
 	var projectID string
 	var projectReceivedFile multipart.File
+	var projectVersion string
+	var projectVersionNotProvided *domainerror.ProjectVersionNotProvidedError
 	var requestParameters request.ProjectParameters
 
 	if h.service == nil {
@@ -66,13 +69,45 @@ func (h *CreateProjectHandler) Handle(c echo.Context) error {
 
 	projectID = c.Param("id")
 	if projectID == "" {
+		errorMsg = domainerror.NewProjectIDNotProvidedError(fmt.Errorf("project id not provided")).Error()
 		errorResponse = &response.ProjectErrorResponse{
-			Error:  ErrProjectIDNotProvided,
+			Error:  errorMsg,
 			Status: http.StatusBadRequest,
 		}
-		h.logger.Error(ErrProjectIDNotProvided, map[string]interface{}{
-			"component": "GetProjectHandler.Handle",
+		h.logger.Error(errorMsg, map[string]interface{}{
+			"component": "CreateProjectHandler.Handle",
 			"package":   "github.com/apenella/ransidble/internal/handler/http/project",
+		})
+		return c.JSON(http.StatusBadRequest, errorResponse)
+	}
+
+	projectVersion = c.Param("version")
+	if projectVersion == "" {
+		errorMsg = domainerror.ErrProjectVersionNotProvided.Error()
+		errorResponse = &response.ProjectErrorResponse{
+			Error:  errorMsg,
+			Status: http.StatusBadRequest,
+		}
+		h.logger.Error(errorMsg, map[string]interface{}{
+			"component":  "CreateProjectHandler.Handle",
+			"package":    "github.com/apenella/ransidble/internal/handler/http/project",
+			"project_id": projectID,
+		})
+		return c.JSON(http.StatusBadRequest, errorResponse)
+	}
+
+	err = entity.ValidateProjectVersion(projectVersion)
+	if err != nil {
+		errorMsg = fmt.Sprintf("%s: %s", ErrInvalidRequestMetadata, err.Error())
+		errorResponse = &response.ProjectErrorResponse{
+			Error:  errorMsg,
+			Status: http.StatusBadRequest,
+		}
+		h.logger.Error(errorMsg, map[string]interface{}{
+			"component":       "CreateProjectHandler.Handle",
+			"package":         "github.com/apenella/ransidble/internal/handler/http/project",
+			"project_id":      projectID,
+			"project_version": projectVersion,
 		})
 		return c.JSON(http.StatusBadRequest, errorResponse)
 	}
@@ -159,7 +194,7 @@ func (h *CreateProjectHandler) Handle(c echo.Context) error {
 		return c.JSON(http.StatusInternalServerError, errorResponse)
 	}
 
-	err = h.service.Create(requestParameters.Format, requestParameters.Storage, projectID, requestParameters.Version, projectReceivedFile)
+	err = h.service.Create(requestParameters.Format, requestParameters.Storage, projectID, projectVersion, projectReceivedFile)
 	if err != nil {
 
 		httpStatus := http.StatusInternalServerError
@@ -168,6 +203,11 @@ func (h *CreateProjectHandler) Handle(c echo.Context) error {
 		if errors.As(err, &projectAlreadyExists) {
 			httpStatus = http.StatusConflict
 			projectErrorResponseStatus = http.StatusConflict
+		}
+
+		if errors.As(err, &projectVersionNotProvided) {
+			httpStatus = http.StatusBadRequest
+			projectErrorResponseStatus = http.StatusBadRequest
 		}
 
 		errorMsg = fmt.Sprintf("%s: %s", ErrCreatingProject, err.Error())
@@ -184,8 +224,9 @@ func (h *CreateProjectHandler) Handle(c echo.Context) error {
 		return c.JSON(httpStatus, errorResponse)
 	}
 
-	// Use the route constant but replace the parameter placeholder with the actual ID
-	location := fmt.Sprintf("%s/%s", serverhttp.ProjectBasePath, projectID)
+	// Use the route constant but replace the parameter placeholders with
+	// the actual ID and version
+	location := fmt.Sprintf("%s/%s/versions/%s", serverhttp.ProjectBasePath, projectID, projectVersion)
 	c.Response().Header().Set("Location", location)
 
 	return c.NoContent(http.StatusCreated)

@@ -115,7 +115,7 @@ func (suite *SuiteGetProject) TestGetProject() {
 				getProjectHandler := projectHandler.NewGetProjectHandler(getProjectService, log)
 				suite.router.GET(http.GetProjectPath, getProjectHandler.Handle)
 			},
-			expectedBody:       "{\"format\":\"plain\",\"name\":\"project-1\",\"reference\":\"project-1\",\"storage\":\"local\"}",
+			expectedBody:       "[{\"format\":\"plain\",\"name\":\"project-1\",\"reference\":\"project-1\",\"storage\":\"local\",\"version\":\"latest\"}]",
 			expectedStatusCode: nethttp.StatusOK,
 		},
 		{
@@ -136,7 +136,7 @@ func (suite *SuiteGetProject) TestGetProject() {
 				getProjectHandler := projectHandler.NewGetProjectHandler(getProjectService, log)
 				suite.router.GET(http.GetProjectPath, getProjectHandler.Handle)
 			},
-			expectedBody:       "{\"id\":\"\",\"error\":\"error getting project: error finding project: error reading record: record not found: stat ../fixtures/functional-get-project/project-non-existing: no such file or directory\",\"status\":404}",
+			expectedBody:       "{\"id\":\"\",\"error\":\"error getting project: error finding project: error reading record: error reading record: record not found: stat ../fixtures/functional-get-project/project-non-existing: no such file or directory\\nproject not found\",\"status\":404}",
 			expectedStatusCode: nethttp.StatusNotFound,
 		},
 		{
@@ -149,7 +149,7 @@ func (suite *SuiteGetProject) TestGetProject() {
 				// This is the mock service that simulates an internal error returned by the service
 				getProjectService := service.NewMockGetProjectService()
 				getProjectService.On("GetProject", "project-internal-error").Return(
-					&entity.Project{},
+					[]*entity.Project{},
 					errors.New("testing get project internal error"),
 				)
 
@@ -169,7 +169,7 @@ func (suite *SuiteGetProject) TestGetProject() {
 				// This is the mock service that simulates a project not provided error returned by the service
 				getProjectService := service.NewMockGetProjectService()
 				getProjectService.On("GetProject", "project-not-provided").Return(
-					&entity.Project{},
+					[]*entity.Project{},
 					domainerror.NewProjectNotProvidedError(errors.New("testing get project not provided error")),
 				)
 

@@ -9,6 +9,7 @@ paths:
   /projects:
     get:
       summary: Get the list of projects
+      description: Returns every stored project version of every project as a flattened array of project-version objects
       responses:
         200:
           description: Projects retrieved successfully
@@ -24,9 +25,203 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ProjectErrorResponse'
+  /projects/{id}/versions:
+    get:
+      summary: Get the versions of a project by ID
+      description: Returns the version labels of the project sorted lexicographically ascending
+      parameters:
+        - name: id
+          in: path
+          description: The unique identifier of the project
+          required: true
+          schema:
+            type: string
+      responses:
+        200:
+          description: Project versions retrieved successfully, sorted lexicographically ascending
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: string
+        400:
+          description: Bad request, such as missing project ID
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProjectErrorResponse'
+        404:
+          description: Project not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProjectErrorResponse'
+        500:
+          description: An unexpected server error occurred while processing the request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProjectErrorResponse'
+  /projects/{id}/versions/{version}:
+    get:
+      summary: Get a specific version of a project by ID
+      parameters:
+        - name: id
+          in: path
+          description: The unique identifier of the project
+          required: true
+          schema:
+            type: string
+        - name: version
+          in: path
+          description: The version label of the project
+          required: true
+          schema:
+            type: string
+      responses:
+        200:
+          description: Project version retrieved successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProjectResponse'
+        400:
+          description: Bad request, such as missing project ID or version
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProjectErrorResponse'
+        404:
+          description: Project or version not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProjectErrorResponse'
+        500:
+          description: An unexpected server error occurred while processing the request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProjectErrorResponse'
+    delete:
+      summary: Delete a specific version of a project by ID
+      parameters:
+        - name: id
+          in: path
+          description: The unique identifier of the project
+          required: true
+          schema:
+            type: string
+        - name: version
+          in: path
+          description: The version label of the project
+          required: true
+          schema:
+            type: string
+      responses:
+        204:
+          description: Project version deleted successfully
+          content: {}
+        400:
+          description: Bad request, such as missing project ID or version
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProjectErrorResponse'
+        404:
+          description: Project or version not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProjectErrorResponse'
+        500:
+          description: An unexpected server error occurred while processing the request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProjectErrorResponse'
+    post:
+      summary: Create a new project version
+      description: Create a new project version and store the source code to the specified storage
+      parameters:
+        - name: id
+          in: path
+          description: The unique identifier of the project
+          required: true
+          schema:
+            type: string
+        - name: version
+          in: path
+          description: The project version label. Required; arbitrary labels are accepted provided they match ^[A-Za-z0-9][A-Za-z0-9._-]*$ and contain no "..". There is no default version (no "latest" fallback is applied when omitted).
+          required: true
+          schema:
+            type: string
+            pattern: '^[A-Za-z0-9][A-Za-z0-9._-]*$'
+      requestBody:
+        description: Project details
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required:
+                - metadata
+                - file
+              properties:
+                metadata:
+                  type: object
+                  description: The project metadata parameters required to create the project
+                  required:
+                    - format
+                    - storage
+                  properties:
+                    storage:
+                      type: string
+                      description: The project storage type
+                      enum:
+                        - local
+                    format:
+                      type: string
+                      description: The project format
+                      enum:
+                        - plain
+                        - targz
+                file:
+                  type: string
+                  format: binary
+                  description: A `.tar.gz` file containing project source code.
+      responses:
+        201:
+          description: Project created successfully
+          headers:
+            Location:
+              description: The URL of the created project version (/projects/{id}/versions/{version})
+              schema:
+                type: string
+          content: {}
+        400:
+          description: Bad request, such as missing project id or version, metadata, or file
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProjectErrorResponse'
+        409:
+          description: Project already exists
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProjectErrorResponse'
+        500:
+          description: Internal server error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProjectErrorResponse'
   /projects/{id}:
     get:
       summary: Get a project by ID
+      description: Returns all versions of the project as an array of project-version objects, sorted lexicographically ascending by version
       parameters:
         - name: id
           in: path
@@ -40,7 +235,9 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/ProjectResponse'
+                type: array
+                items:
+                  $ref: '#/components/schemas/ProjectResponse'
         400:
           description: Bad request, such as missing project ID
           content:
@@ -86,79 +283,6 @@ paths:
                 $ref: '#/components/schemas/ProjectErrorResponse'
         500:
           description: An unexpected server error occurred while processing the request
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ProjectErrorResponse'
-    post:
-      summary: Create a new project
-      description: Create a new project and store the source code to the specified storage
-      parameters:
-        - name: id
-          in: path
-          description: The unique identifier of the project
-          required: true
-          schema:
-            type: string
-      requestBody:
-        description: Project details
-        required: true
-        content:
-          multipart/form-data:
-            schema:
-              type: object
-              required:
-                - metadata
-                - file
-              properties:
-                metadata:
-                  type: object
-                  description: The project metadata parameters required to create the project
-                  required:
-                    - storage
-                    - format
-                  properties:
-                    storage:
-                      type: string
-                      description: The project storage type
-                      enum:
-                        - local
-                    format:
-                      type: string
-                      description: The project format
-                      enum:
-                        - plain
-                        - targz
-                    version:
-                      type: string
-                      description: The project version. This is an optional parameter. If not provided, it will be set to the latest version.
-                file:
-                  type: string
-                  format: binary
-                  description: A `.tar.gz` file containing project source code.
-      responses:
-        201:
-          description: Project created successfully
-          headers:
-            Location:
-              description: The URL of the created project
-              schema:
-                type: string
-          content: {}
-        400:
-          description: Bad request, such as missing project id, metadata, or file
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ProjectErrorResponse'
-        409:
-          description: Project already exists
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ProjectErrorResponse'
-        500:
-          description: Internal server error
           content:
             application/json:
               schema:
@@ -528,6 +652,12 @@ components:
         id:
           type: string
           description: The unique identifier of the project
+        name:
+          type: string
+          description: The project name
+        reference:
+          type: string
+          description: The project source reference
         storage:
           type: string
           description: The project storage type
@@ -539,13 +669,22 @@ components:
           enum:
             - plain
             - targz
+        version:
+          type: string
+          description: The project version label
       required:
         - format
+        - name
+        - reference
         - storage
+        - version
       example:
         id: "project-1"
+        name: "project-1"
+        reference: "project-1-v1.0.0.tar.gz"
         storage: "local"
         format: "targz"
+        version: "v1.0.0"
     ProjectErrorResponse:
       type: object
       description: Response when there is an error handling a project request

@@ -6,10 +6,11 @@ import (
 	"github.com/apenella/ransidble/internal/domain/core/entity"
 )
 
-// GetProjectServicer represents the service to get a task
+// GetProjectServicer represents the service to get a project
 type GetProjectServicer interface {
-	GetProject(id string) (*entity.Project, error)
+	GetProject(id string) ([]*entity.Project, error)
 	GetProjectsList() ([]*entity.Project, error)
+	GetProjectVersion(id, version string) (*entity.Project, error)
 }
 
 // CreateProjectServicer represents the service to create a project. It returns the project ID on success and an error on failure.
