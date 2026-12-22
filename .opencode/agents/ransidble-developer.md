@@ -1,6 +1,8 @@
 ---
 description: Developer subagent for Ransidble. Use to implement a change from an analyst brief + architect design + QA test plan (or a direct, well-scoped assignment from the lead/user). Writes Go code and tests, runs make targets, reports deviations.
 mode: subagent
+# model: openrouter/qwen/qwen3.8-27b:free  # no :free variant exists (2026-12-22)
+# model: opencode/mimo-v2.6-flash-free
 model: opencode/muse-ember-1.1-free
 permissions:
   - action: edit

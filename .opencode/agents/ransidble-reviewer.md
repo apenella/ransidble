@@ -1,6 +1,7 @@
 ---
 description: Code reviewer subagent for Ransidble. Use after implementation to independently review the diff against the analyst brief, architect design, QA test plan, and project standards. Read-only; returns an approve/request-changes verdict with findings by severity.
 mode: subagent
+# model: penrouter/deepseek/deepseek-v4-flash:free
 model: opencode/mimo-v2.6-flash-free
 # model: opencode/deepseek-v4.1-flash-free  # previous pin; free quota exhausted 2026-12-20
 permissions:

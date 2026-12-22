@@ -40,7 +40,8 @@ facts/standards are in `copilot-instructions.md` (always loaded).
   RANSIDBLE_SERVER_LOG_LEVEL=info \
   RANSIDBLE_SERVER_PROJECT_REPOSITORY_LOCAL_PATH="$HUMANTMP/repository" \
   RANSIDBLE_SERVER_PROJECT_STORAGE_LOCAL_PATH="$HUMANTMP/storage" \
-  go run cmd/main.go serve &   # capture PID; poll http://127.0.0.1:18080/projects until HTTP 200
+  go build -o "$HUMANTMP/ransidble" cmd/main.go   # build a binary first: killing `go run` orphans its child server
+  "$HUMANTMP/ransidble" serve &   # capture PID; poll http://127.0.0.1:18080/projects until HTTP 200
   # NOTE: /health currently returns 404 under `go run serve` (verified 2026-12-21) — do not poll it
   ```
 
@@ -56,16 +57,33 @@ facts/standards are in `copilot-instructions.md` (always loaded).
 
 ### Create project with two distinct versions (current flow)
 
-1. Create without version → expect `201`, `Location: /projects/<id>`
-   (README: `curl -i -s -X POST …/projects/project-1 -F 'metadata={"format":"targz","storage":"local"};type=application/json' -F 'file=@test/fixtures/projects/project-1.tar.gz'`).
-2. Create same id with `"version":"v1.0.0"` in metadata → expect `201`
-   (second version coexists; this must NOT be 409).
-3. Re-create same id+version `v1.0.0` → expect `409 Conflict`.
-4. Create with invalid version (e.g. `"../../../tmp/evil"`) → expect `400`.
-5. `GET /projects/<id>` → `200`, latest version fields; `GET /projects` →
-   `200` and lists the created version(s).
-6. Cleanup: `DELETE /projects/<id>` → `204`; subsequent `GET` → `404` (or
-   the documented current behaviour — report actual).
+Version is a **required URI segment** (no silent `latest` default, not in
+the JSON payload). Metadata is only `{"format":"targz","storage":"local"}`.
+
+1. Legacy route `POST /projects/project-1` (no version segment) → expect
+   `405 Method Not Allowed` (path exists for GET/DELETE, POST is not registered there).
+2. Create `POST /projects/project-1/versions/v1.0.0` → expect `201` with
+   `Location: /projects/project-1/versions/v1.0.0`
+   (README: `curl -i -s -X POST …/projects/project-1/versions/v1.0.0 -F 'metadata={"format":"targz","storage":"local"};type=application/json' -F 'file=@test/fixtures/projects/project-1.tar.gz'`).
+3. Create `…/versions/v1.1.0` → expect `201` + Location
+   `/projects/project-1/versions/v1.1.0` (second version coexists — NOT 409).
+4. Re-create `v1.0.0` → expect `409 Conflict`.
+5. Create with invalid version segment (`…/versions/..%2F..%2Fevil` or a
+   raw `../../../tmp/evil` segment) → expect `400` or `404` (document
+   actual; must NOT be 201 and must not write outside storage).
+6. `GET /projects/project-1` → `200` body is a **list of version objects**
+   (one `entity.Project` per version, lexicographic by version):
+   `[{"format":"targz","name":"project-1","reference":"project-1-v1.0.0.tar.gz","storage":"local","version":"v1.0.0"},{"format":"targz","name":"project-1","reference":"project-1-v1.1.0.tar.gz","storage":"local","version":"v1.1.0"}]`.
+   `GET /projects` → `200` flattened list of all versions of all projects.
+7. `GET /projects/project-1/versions` → `200` `["v1.0.0","v1.1.0"]`.
+8. `GET /projects/project-1/versions/v1.0.0` → `200` metadata incl.
+   `"version":"v1.0.0"` and `"reference":"project-1-v1.0.0.tar.gz"`.
+9. `GET /projects/project-1/versions/v9.9.9` → expect `404`.
+10. `DELETE /projects/project-1/versions/v1.1.0` → expect `204`; then
+    `GET …/versions/v1.1.0` → `404`, and step 6 now lists only the `v1.0.0` object.
+11. `DELETE /projects/project-1` → expect `204`; storage temp dir must
+    contain **no** remaining project files (all versions removed from
+    repository and storage); `GET /projects/project-1` → `404`.
 
 ### (future flows appended here as Ransidble evolves)
 

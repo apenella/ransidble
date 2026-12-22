@@ -1,6 +1,7 @@
 ---
 description: Architect subagent for Ransidble. Use after the analyst brief to design a change within the hexagonal architecture: interface/port changes, layer impacts, sequencing, trade-offs. Read-only; does not implement.
 mode: subagent
+# model: openrouter/nvidia/nemotron-3.5-super-vl:free
 permissions:
   - action: edit
     resource: "*"

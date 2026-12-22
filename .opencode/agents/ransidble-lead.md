@@ -40,9 +40,19 @@ the user. Shared project facts and Go standards are in
 4. **Developer** → implementation (pass all three; it reports deviations).
 5. **Reviewer** → verdict (pass brief + design + test plan + diff summary).
    Requested changes loop back to the developer; re-review after fixes.
-6. **Report** to the user: what was built, deviations, test/static-analysis
-   results (via `make unit-tests`, `make tests`, `make static-analysis` —
-   see `copilot-instructions.md`), open items.
+6. **Report** to the user, with these mandatory sections:
+   - **What was built** — the change in a few sentences.
+   - **Changes explained** — EVERY struct, method and function created or
+     changed during the change, one entry each: `Name (file)` — what it
+     does, and a brief rationale (why it was introduced/changed this way,
+     which alternative was rejected and why). Group by layer/package.
+     Signature-only or test-only changes are listed too, marked as such.
+     Do not substitute a file list for this explanation.
+   - **Verification** — test/static-analysis results (via `make unit-tests`,
+     `make tests`, `make static-analysis` — see `copilot-instructions.md`),
+     including anything not run and why.
+   - **Deviations & open items** — spec deviations, accepted risks, and
+     concrete next steps.
 
 Handoffs: pass each subagent the previous outputs **verbatim** plus its
 specific assignment — subagents start with fresh context and cannot see

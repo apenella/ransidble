@@ -1,6 +1,7 @@
 ---
 description: Software analyst subagent for Ransidble. Use first on any feature or behaviour change to clarify requirements, extract domain rules from code and request, and produce testable acceptance criteria plus open questions. Read-only; does not design or implement.
 mode: subagent
+# model: openrouter/nvidia/nemotron-3.5-super-vl:free
 permissions:
   - action: edit
     resource: "*"
