@@ -1,5 +1,5 @@
 
-ARG golang_version=1.24
+ARG golang_version=1.27
 
 FROM golang:${golang_version}-alpine AS build
 
