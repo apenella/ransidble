@@ -187,10 +187,10 @@ tar -czvf my-project.tar.gz -C my-project .
 Once you have the tarball, you can create the project using the following command:
 
 ```bash
-curl -i -s -X POST 0.0.0.0:8080/projects/project-1 -H 'Content-Type: multipart/form-data' -F 'metadata={"format":"targz","storage":"local"};type=application/json' -F 'file=@test/fixtures/projects/project-1.tar.gz'
+curl -i -s -X POST 0.0.0.0:8080/projects/project-1/versions/v1.0.0 -H 'Content-Type: multipart/form-data' -F 'metadata={"format":"targz","storage":"local"};type=application/json' -F 'file=@test/fixtures/projects/project-1.tar.gz'
 
 HTTP/1.1 201 Created
-Location: /projects/project-1
+Location: /projects/project-1/versions/v1.0.0
 Vary: Accept-Encoding
 Date: Tue, 10 Feb 2026 20:11:23 GMT
 Content-Length: 0
@@ -244,12 +244,15 @@ $ curl -s -GET 0.0.0.0:8080/tasks/4589842e-d9b3-4914-8856-e813ff3f74bc | jq
 
 ```bash
 $ curl -s 0.0.0.0:8080/projects/project-1 | jq
-{
-  "format": "targz",
-  "name": "project-1",
-  "reference": "project-1.tar.gz",
-  "storage": "local"
-}
+[
+  {
+    "format": "targz",
+    "name": "project-1",
+    "reference": "project-1-v1.0.0.tar.gz",
+    "storage": "local",
+    "version": "v1.0.0"
+  }
+]
 ```
 
 #### Performing a Request to List the Projects
@@ -260,8 +263,9 @@ $ curl -s 0.0.0.0:8080/projects | jq
   {
     "format": "targz",
     "name": "project-1",
-    "reference": "project-1.tar.gz",
-    "storage": "local"
+    "reference": "project-1-v1.0.0.tar.gz",
+    "storage": "local",
+    "version": "v1.0.0"
   },
   {
     "format": "targz",

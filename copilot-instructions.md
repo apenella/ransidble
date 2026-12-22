@@ -190,7 +190,7 @@ Real targets (run `make help` for the authoritative list):
 - `make vet`: `go vet ./internal/...`.
 - `make golint`: `golint ./internal/...`.
 - `make serve`: Starts the dev server via Docker Compose (published on `0.0.0.0:8080` by default).
-- Project/task convenience targets: `create-projects`, `create-project-<n>`, `delete-project-<n>`, `list-projects`, `run-task-<n>`, `get-task` (requires `TASK_ID`).
+- Project/task convenience targets: `create-projects`, `create-project-<n>_<m>`, `delete-project-<n>`, `list-projects`, `run-task-<n>`, `get-task` (requires `TASK_ID`).
 
 Do not reference targets that do not exist (there is no `make build`,
 `make test`, `make lint` or `make staticheck` in this project).
@@ -224,7 +224,7 @@ cmd/main.go
   testify mocks), `internal/handler/{cli,cli/serve,http,http/project,http/task}`,
   `internal/infrastructure/{executor,filesystem,logger,persistence,tar,unpack}`,
   `test/{fixtures,functional}`, `api/openapi.yaml`.
-- **Project lifecycle**: upload source via `POST /projects/:id` (multipart
+- **Project lifecycle**: upload source via `POST /projects/:id/versions/:version` (multipart
   `metadata` JSON + `file`); source stored in local storage, metadata in the
   project repository. Projects are **versioned**: the local repository keeps
   one record-set per project id keyed by version (`latest` =
@@ -233,7 +233,7 @@ cmd/main.go
   unpacks into a temp workspace, installs Galaxy deps, runs ansible-playbook.
 - **Task lifecycle**: `PENDING -> ACCEPTED -> RUNNING -> SUCCESS/FAILED`,
   dispatcher + worker pool (`RANSIDBLE_SERVER_WORKER_POOL_SIZE`).
-- **API**: `GET /projects`, `GET /projects/:id`, `POST /projects/:id`,
+- **API**: `GET /projects`, `GET /projects/:id`, `POST /projects/:id/versions/:version`,
   `DELETE /projects/:id`, `POST /tasks/ansible-playbook/:project_id`,
   `GET /tasks/:id` (see `api/openapi.yaml`).
 - **ProjectRepository port**: `Find` (latest), `FindV2` (all versions),
