@@ -54,7 +54,7 @@ func (h *GetProjectVersionsHandler) Handle(c echo.Context) error {
 
 	id := c.Param("id")
 	if id == "" {
-		errorMsg = domainerror.NewProjectIDNotProvidedError(fmt.Errorf("project id not provided")).Error()
+		errorMsg = ErrProjectIDNotProvided
 		errorResponse = &response.ProjectErrorResponse{
 			Error:  errorMsg,
 			Status: http.StatusBadRequest,

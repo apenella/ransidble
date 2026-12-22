@@ -11,10 +11,6 @@ import (
 	"github.com/labstack/echo/v4"
 )
 
-const (
-// ErrGetProjectServiceNotInitialized represents an error when the GetProjectService is not initialized
-)
-
 // GetProjectListHandler struct to handle get project requests
 type GetProjectListHandler struct {
 	service service.GetProjectServicer

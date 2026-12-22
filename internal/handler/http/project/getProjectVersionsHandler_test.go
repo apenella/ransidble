@@ -68,7 +68,7 @@ func TestHandle_GetProjectVersionsHandler(t *testing.T) {
 			assertTestFunc: func(t *testing.T, rec *httptest.ResponseRecorder) {
 				var body *response.ProjectErrorResponse
 				expectedBody := &response.ProjectErrorResponse{
-					Error:  error.NewProjectIDNotProvidedError(fmt.Errorf("project id not provided")).Error(),
+					Error:  ErrProjectIDNotProvided,
 					Status: http.StatusBadRequest,
 				}
 				err := json.Unmarshal(rec.Body.Bytes(), &body)

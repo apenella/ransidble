@@ -50,7 +50,7 @@ func (h *DeleteProjectHandler) Handle(c echo.Context) error {
 	projectID = c.Param("id")
 
 	if len(projectID) == 0 {
-		errorMsg = domainerror.NewProjectIDNotProvidedError(fmt.Errorf("project id not provided")).Error()
+		errorMsg = ErrProjectIDNotProvided
 		errorResponse = &response.ProjectErrorResponse{
 			Error:  errorMsg,
 			Status: http.StatusBadRequest,

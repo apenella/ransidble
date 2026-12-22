@@ -29,4 +29,6 @@ const (
 	ErrGettingProjectVersions = "error getting project versions"
 	// ErrDeletingProjectVersion represents an error when a project version can not be deleted
 	ErrDeletingProjectVersion = "error deleting project version"
+	// ErrProjectIDNotProvided represents an error when the project id is not provided
+	ErrProjectIDNotProvided = "project id not provided"
 )
