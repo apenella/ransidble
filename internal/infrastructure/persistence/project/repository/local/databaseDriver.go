@@ -158,7 +158,8 @@ func (db *DatabaseDriver) FindV2(id string) ([]*entity.Project, error) {
 	if err != nil {
 		var recordSetNotFound *RecordSetNotFoundError
 		if errors.As(err, &recordSetNotFound) {
-			return nil, fmt.Errorf("%s: %w", ErrReadingRecord, errors.Join(err, domainerror.ErrProjectNotFound))
+			// err already carries the ErrReadingRecord prefix from readV2; wrap once (do not re-add it here).
+			return nil, fmt.Errorf("%w: %w", err, domainerror.ErrProjectNotFound)
 		}
 		return nil, fmt.Errorf("%s: %w", ErrReadingRecord, err)
 	}
@@ -194,7 +195,8 @@ func (db *DatabaseDriver) FindVersion(id, version string) (*entity.Project, erro
 	if err != nil {
 		var recordSetNotFound *RecordSetNotFoundError
 		if errors.As(err, &recordSetNotFound) {
-			return nil, fmt.Errorf("%s: %w", ErrReadingRecord, errors.Join(err, domainerror.ErrProjectNotFound))
+			// err already carries the ErrReadingRecord prefix from readV2; wrap once (do not re-add it here).
+			return nil, fmt.Errorf("%w: %w", err, domainerror.ErrProjectNotFound)
 		}
 		return nil, fmt.Errorf("%s: %w", ErrReadingRecord, err)
 	}
@@ -303,7 +305,8 @@ func (db *DatabaseDriver) DeleteVersion(id, version string) error {
 	if err != nil {
 		var recordSetNotFound *RecordSetNotFoundError
 		if errors.As(err, &recordSetNotFound) {
-			return fmt.Errorf("%s: %w", ErrReadingRecord, errors.Join(err, domainerror.ErrProjectNotFound))
+			// err already carries the ErrReadingRecord prefix from readV2; wrap once (do not re-add it here).
+			return fmt.Errorf("%w: %w", err, domainerror.ErrProjectNotFound)
 		}
 		return fmt.Errorf("%s: %w", ErrReadingRecord, err)
 	}

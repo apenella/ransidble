@@ -136,7 +136,7 @@ func (suite *SuiteGetProject) TestGetProject() {
 				getProjectHandler := projectHandler.NewGetProjectHandler(getProjectService, log)
 				suite.router.GET(http.GetProjectPath, getProjectHandler.Handle)
 			},
-			expectedBody:       "{\"id\":\"\",\"error\":\"error getting project: error finding project: error reading record: error reading record: record not found: stat ../fixtures/functional-get-project/project-non-existing: no such file or directory\\nproject not found\",\"status\":404}",
+			expectedBody:       "{\"id\":\"\",\"error\":\"error getting project: error finding project: error reading record: record not found: stat ../fixtures/functional-get-project/project-non-existing: no such file or directory: project not found\",\"status\":404}",
 			expectedStatusCode: nethttp.StatusNotFound,
 		},
 		{
