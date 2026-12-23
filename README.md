@@ -288,6 +288,18 @@ Date: Mon, 02 Mar 2026 06:55:32 GMT
 
 ## Development Reference
 
+For design and specification documents, see [`docs/`](docs/):
+
+- [Architecture](docs/architecture.md) — system structure, layer rules,
+  lifecycles, and port contracts.
+- [Project Management and Versioning](docs/specs/project-management-and-versioning.md)
+  — project/versioning API contract.
+- [Project Persistence](docs/specs/project-persistence.md) — storage-level
+  contract for persisted projects/versions.
+
+Project-wide rules (Go standards, lifecycle commands, agent
+workflow/verification gates) live in [AGENTS.md](AGENTS.md).
+
 ### Contributing
 
 Thank you for your interest in contributing to Ransidble. All contributions are welcome, whether they are bug reports, feature requests, or code contributions!
