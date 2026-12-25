@@ -54,6 +54,17 @@ was not run and why; never claim a command passed that was not run
 (e.g. docs/config-only changes: `make unit-tests` / static analysis are
 not applicable — say so instead of claiming they passed).
 
+**Model fallback.** Primary model = agent's pinned `model:` if defined
+(e.g. `ransidble-human-validation`: `openrouter/openrouter/free`), else the
+session model — don't assume generic agents pin one. If the primary is
+unavailable/rate-limited (e.g. OpenRouter `free-models-per-day`, quota), retry
+that run with an available OpenRouter free model instead of failing/blocking.
+Discover, don't hardcode a list: `opencode models` filtered to
+`openrouter/...:free` plus `openrouter/openrouter/free` (prefer it first; if
+exhausted, another available `:free` model fit for tool-calling subagents).
+Fallback is a per-run override only — never edit pins/definitions for a
+temporary quota; if used, the report MUST name the actual model as a fallback.
+
 Final reports use: **What was built** / **Changes explained** (every
 struct/method/function, or for non-code every file/section, with
 rationale) / **Verification** / **Deviations & open items**.
