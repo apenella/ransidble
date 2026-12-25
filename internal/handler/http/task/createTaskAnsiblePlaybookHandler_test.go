@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/apenella/ransidble/internal/domain/core/entity"
 	"github.com/apenella/ransidble/internal/domain/core/error"
 	"github.com/apenella/ransidble/internal/domain/core/model/request"
 	"github.com/apenella/ransidble/internal/domain/core/model/response"
@@ -46,7 +47,7 @@ func TestHandle_CreateTaskAnsiblePlaybookHandler(t *testing.T) {
 				logger.NewFakeLogger(),
 			),
 			method: http.MethodPost,
-			path:   "/tasks/ansible-playbook/1",
+			path:   "/tasks/ansible-playbook/1/versions/v1.0.0",
 			arrangeContextFunc: func(r *http.Request, w http.ResponseWriter) echo.Context {
 				return echo.New().NewContext(r, w)
 			},
@@ -69,7 +70,7 @@ func TestHandle_CreateTaskAnsiblePlaybookHandler(t *testing.T) {
 				logger.NewFakeLogger(),
 			),
 			method: http.MethodPost,
-			path:   "/tasks/ansible-playbook/1",
+			path:   "/tasks/ansible-playbook/1/versions/v1.0.0",
 			arrangeContextFunc: func(r *http.Request, w http.ResponseWriter) echo.Context {
 				// The error for this test case is that the request payload is not provided with the proper MIME type so the binding will fail
 
@@ -83,8 +84,8 @@ func TestHandle_CreateTaskAnsiblePlaybookHandler(t *testing.T) {
 				r = httptest.NewRequest(http.MethodPost, "/", strings.NewReader(string(body)))
 
 				c := echo.New().NewContext(r, w)
-				c.SetParamNames("project_id")
-				c.SetParamValues("1")
+				c.SetParamNames("project_id", "version")
+				c.SetParamValues("1", "v1.0.0")
 				return c
 			},
 			arrangeTestFunc: func(h *CreateTaskAnsiblePlaybookHandler) {},
@@ -107,13 +108,13 @@ func TestHandle_CreateTaskAnsiblePlaybookHandler(t *testing.T) {
 				logger.NewFakeLogger(),
 			),
 			method: http.MethodPost,
-			path:   "/tasks/ansible-playbook/1",
+			path:   "/tasks/ansible-playbook/1/versions/v1.0.0",
 			arrangeContextFunc: func(r *http.Request, w http.ResponseWriter) echo.Context {
 				// The error for this test case is forced when the request payload is not provided with the proper values
 
 				c := echo.New().NewContext(r, w)
-				c.SetParamNames("project_id")
-				c.SetParamValues("1")
+				c.SetParamNames("project_id", "version")
+				c.SetParamValues("1", "v1.0.0")
 				return c
 			},
 			assertTestFunc: func(t *testing.T, rec *httptest.ResponseRecorder) {
@@ -136,7 +137,7 @@ func TestHandle_CreateTaskAnsiblePlaybookHandler(t *testing.T) {
 				logger.NewFakeLogger(),
 			),
 			method: http.MethodPost,
-			path:   "/tasks/ansible-playbook/1",
+			path:   "/tasks/ansible-playbook/1/versions/v1.0.0",
 			arrangeContextFunc: func(r *http.Request, w http.ResponseWriter) echo.Context {
 				// The error for this test case is forced when the GenerateID method returns an error
 
@@ -151,8 +152,8 @@ func TestHandle_CreateTaskAnsiblePlaybookHandler(t *testing.T) {
 				r.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
 
 				c := echo.New().NewContext(r, w)
-				c.SetParamNames("project_id")
-				c.SetParamValues("1")
+				c.SetParamNames("project_id", "version")
+				c.SetParamValues("1", "v1.0.0")
 				return c
 			},
 			arrangeTestFunc: func(h *CreateTaskAnsiblePlaybookHandler) {
@@ -177,7 +178,7 @@ func TestHandle_CreateTaskAnsiblePlaybookHandler(t *testing.T) {
 				logger.NewFakeLogger(),
 			),
 			method: http.MethodPost,
-			path:   "/tasks/ansible-playbook/1",
+			path:   "/tasks/ansible-playbook/1/versions/v1.0.0",
 			arrangeContextFunc: func(r *http.Request, w http.ResponseWriter) echo.Context {
 				// The error for this test case is forced when the Run method returns a ProjectNotFoundError error
 
@@ -191,8 +192,8 @@ func TestHandle_CreateTaskAnsiblePlaybookHandler(t *testing.T) {
 				r = httptest.NewRequest(http.MethodPost, "/", strings.NewReader(string(body)))
 				r.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
 				c := echo.New().NewContext(r, w)
-				c.SetParamNames("project_id")
-				c.SetParamValues("1")
+				c.SetParamNames("project_id", "version")
+				c.SetParamValues("1", "v1.0.0")
 
 				return c
 			},
@@ -226,7 +227,7 @@ func TestHandle_CreateTaskAnsiblePlaybookHandler(t *testing.T) {
 				logger.NewFakeLogger(),
 			),
 			method: http.MethodPost,
-			path:   "/tasks/ansible-playbook/1",
+			path:   "/tasks/ansible-playbook/1/versions/v1.0.0",
 			arrangeContextFunc: func(r *http.Request, w http.ResponseWriter) echo.Context {
 				// The error for this test case is forced when the Run method returns a ProjectNotProvidedError error
 
@@ -240,8 +241,8 @@ func TestHandle_CreateTaskAnsiblePlaybookHandler(t *testing.T) {
 				r = httptest.NewRequest(http.MethodPost, "/", strings.NewReader(string(body)))
 				r.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
 				c := echo.New().NewContext(r, w)
-				c.SetParamNames("project_id")
-				c.SetParamValues("1")
+				c.SetParamNames("project_id", "version")
+				c.SetParamValues("1", "v1.0.0")
 
 				return c
 			},
@@ -270,7 +271,7 @@ func TestHandle_CreateTaskAnsiblePlaybookHandler(t *testing.T) {
 				logger.NewFakeLogger(),
 			),
 			method: http.MethodPost,
-			path:   "/tasks/ansible-playbook/1",
+			path:   "/tasks/ansible-playbook/1/versions/v1.0.0",
 			arrangeContextFunc: func(r *http.Request, w http.ResponseWriter) echo.Context {
 
 				requestParameters := &request.AnsiblePlaybookParameters{
@@ -283,19 +284,224 @@ func TestHandle_CreateTaskAnsiblePlaybookHandler(t *testing.T) {
 				r = httptest.NewRequest(http.MethodPost, "/", strings.NewReader(string(body)))
 				r.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
 				c := echo.New().NewContext(r, w)
-				c.SetParamNames("project_id")
-				c.SetParamValues("1")
+				c.SetParamNames("project_id", "version")
+				c.SetParamValues("1", "v1.0.0")
 
 				return c
 			},
 			arrangeTestFunc: func(h *CreateTaskAnsiblePlaybookHandler) {
 				h.service.(*service.MockAnsiblePlaybookService).On("GenerateID").Return("testing_task_id")
-				h.service.(*service.MockAnsiblePlaybookService).On("Run", mock.Anything, mock.Anything).Return(nil)
+				h.service.(*service.MockAnsiblePlaybookService).On("Run", mock.Anything, mock.MatchedBy(func(task *entity.Task) bool {
+					return task.ProjectID == "1" && task.ProjectVersion == "v1.0.0"
+				})).Return(nil)
 			},
 			assertTestFunc: func(t *testing.T, rec *httptest.ResponseRecorder) {
 
+				assert.Equal(t, 0, rec.Body.Len())
 				assert.Equal(t, http.StatusAccepted, rec.Code)
 				assert.Equal(t, fmt.Sprintf("%s/%s", serverhttp.TaskBasePath, "testing_task_id"), rec.Header().Get("Location"))
+			},
+		},
+		{
+			desc: "Testing CreateTaskAnsiblePlaybookHandler.Handle responding with an error when project version not provided and is returning a StatusBadRequest",
+			handler: NewCreateTaskAnsiblePlaybookHandler(
+				service.NewMockAnsiblePlaybookService(),
+				logger.NewFakeLogger(),
+			),
+			method: http.MethodPost,
+			path:   "/tasks/ansible-playbook/1/versions/v1.0.0",
+			arrangeContextFunc: func(r *http.Request, w http.ResponseWriter) echo.Context {
+				r = httptest.NewRequest(http.MethodPost, "/", strings.NewReader(`{"playbooks":["playbook.yml"],"inventory":"inventory.yml"}`))
+				r.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
+				c := echo.New().NewContext(r, w)
+				c.SetParamNames("project_id", "version")
+				c.SetParamValues("1", "")
+				return c
+			},
+			// No mock Run/GenerateID expectations: a panic would prove the task was wrongly accepted
+			assertTestFunc: func(t *testing.T, rec *httptest.ResponseRecorder) {
+				var body *response.TaskErrorResponse
+				expectedBody := &response.TaskErrorResponse{
+					Error:  error.ErrProjectVersionNotProvided.Error(),
+					Status: http.StatusBadRequest,
+				}
+				err := json.Unmarshal(rec.Body.Bytes(), &body)
+				assert.NoError(t, err)
+				assert.Equal(t, expectedBody, body)
+				assert.Equal(t, http.StatusBadRequest, rec.Code)
+			},
+		},
+		{
+			desc: "Testing CreateTaskAnsiblePlaybookHandler.Handle responding with an error when project version ..evil is invalid and is returning a StatusBadRequest",
+			handler: NewCreateTaskAnsiblePlaybookHandler(
+				service.NewMockAnsiblePlaybookService(),
+				logger.NewFakeLogger(),
+			),
+			method: http.MethodPost,
+			path:   "/tasks/ansible-playbook/1/versions/..evil",
+			arrangeContextFunc: func(r *http.Request, w http.ResponseWriter) echo.Context {
+				r = httptest.NewRequest(http.MethodPost, "/", strings.NewReader(`{"playbooks":["playbook.yml"],"inventory":"inventory.yml"}`))
+				r.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
+				c := echo.New().NewContext(r, w)
+				c.SetParamNames("project_id", "version")
+				c.SetParamValues("1", "..evil")
+				return c
+			},
+			// No mock Run/GenerateID expectations: a panic would prove the task was wrongly accepted
+			assertTestFunc: func(t *testing.T, rec *httptest.ResponseRecorder) {
+				var body *response.TaskErrorResponse
+				expectedBody := &response.TaskErrorResponse{
+					Error:  fmt.Sprintf("%s: %s", ErrInvalidRequestPayload, "invalid project version: ..evil"),
+					Status: http.StatusBadRequest,
+				}
+				err := json.Unmarshal(rec.Body.Bytes(), &body)
+				assert.NoError(t, err)
+				assert.Equal(t, expectedBody, body)
+				assert.Equal(t, http.StatusBadRequest, rec.Code)
+			},
+		},
+		{
+			desc: "Testing CreateTaskAnsiblePlaybookHandler.Handle responding with an error when project version -bad is invalid and is returning a StatusBadRequest",
+			handler: NewCreateTaskAnsiblePlaybookHandler(
+				service.NewMockAnsiblePlaybookService(),
+				logger.NewFakeLogger(),
+			),
+			method: http.MethodPost,
+			path:   "/tasks/ansible-playbook/1/versions/-bad",
+			arrangeContextFunc: func(r *http.Request, w http.ResponseWriter) echo.Context {
+				r = httptest.NewRequest(http.MethodPost, "/", strings.NewReader(`{"playbooks":["playbook.yml"],"inventory":"inventory.yml"}`))
+				r.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
+				c := echo.New().NewContext(r, w)
+				c.SetParamNames("project_id", "version")
+				c.SetParamValues("1", "-bad")
+				return c
+			},
+			// No mock Run/GenerateID expectations: a panic would prove the task was wrongly accepted
+			assertTestFunc: func(t *testing.T, rec *httptest.ResponseRecorder) {
+				var body *response.TaskErrorResponse
+				expectedBody := &response.TaskErrorResponse{
+					Error:  fmt.Sprintf("%s: %s", ErrInvalidRequestPayload, "invalid project version: -bad"),
+					Status: http.StatusBadRequest,
+				}
+				err := json.Unmarshal(rec.Body.Bytes(), &body)
+				assert.NoError(t, err)
+				assert.Equal(t, expectedBody, body)
+				assert.Equal(t, http.StatusBadRequest, rec.Code)
+			},
+		},
+		{
+			desc: "Testing CreateTaskAnsiblePlaybookHandler.Handle invalid version beats bind failure returning StatusBadRequest not StatusInternalServerError",
+			handler: NewCreateTaskAnsiblePlaybookHandler(
+				service.NewMockAnsiblePlaybookService(),
+				logger.NewFakeLogger(),
+			),
+			method: http.MethodPost,
+			path:   "/tasks/ansible-playbook/1/versions/..evil",
+			arrangeContextFunc: func(r *http.Request, w http.ResponseWriter) echo.Context {
+				r = httptest.NewRequest(http.MethodPost, "/", strings.NewReader(`{"playbooks":["playbook.yml"],"inventory":"inventory.yml"}`))
+				c := echo.New().NewContext(r, w)
+				c.SetParamNames("project_id", "version")
+				c.SetParamValues("1", "..evil")
+				return c
+			},
+			// No mock Run/GenerateID expectations: a panic would prove the task was wrongly accepted
+			assertTestFunc: func(t *testing.T, rec *httptest.ResponseRecorder) {
+				var body *response.TaskErrorResponse
+				expectedBody := &response.TaskErrorResponse{
+					Error:  fmt.Sprintf("%s: %s", ErrInvalidRequestPayload, "invalid project version: ..evil"),
+					Status: http.StatusBadRequest,
+				}
+				err := json.Unmarshal(rec.Body.Bytes(), &body)
+				assert.NoError(t, err)
+				assert.Equal(t, expectedBody, body)
+				assert.Equal(t, http.StatusBadRequest, rec.Code)
+			},
+		},
+		{
+			desc: "Testing CreateTaskAnsiblePlaybookHandler.Handle responding with an error when playbooks missing and is returning a StatusBadRequest",
+			handler: NewCreateTaskAnsiblePlaybookHandler(
+				service.NewMockAnsiblePlaybookService(),
+				logger.NewFakeLogger(),
+			),
+			method: http.MethodPost,
+			path:   "/tasks/ansible-playbook/1/versions/v1.0.0",
+			arrangeContextFunc: func(r *http.Request, w http.ResponseWriter) echo.Context {
+				r = httptest.NewRequest(http.MethodPost, "/", strings.NewReader(`{"inventory":"inventory.yml"}`))
+				r.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
+				c := echo.New().NewContext(r, w)
+				c.SetParamNames("project_id", "version")
+				c.SetParamValues("1", "v1.0.0")
+				return c
+			},
+			// No mock Run/GenerateID expectations: a panic would prove the task was wrongly accepted
+			assertTestFunc: func(t *testing.T, rec *httptest.ResponseRecorder) {
+				var body *response.TaskErrorResponse
+				expectedBody := &response.TaskErrorResponse{
+					Error:  fmt.Sprintf("%s: %s", ErrInvalidRequestPayload, "Key: 'AnsiblePlaybookParameters.Playbooks' Error:Field validation for 'Playbooks' failed on the 'required' tag"),
+					Status: http.StatusBadRequest,
+				}
+				err := json.Unmarshal(rec.Body.Bytes(), &body)
+				assert.NoError(t, err)
+				assert.Equal(t, expectedBody, body)
+				assert.Equal(t, http.StatusBadRequest, rec.Code)
+			},
+		},
+		{
+			desc: "Testing CreateTaskAnsiblePlaybookHandler.Handle responding with an error when inventory missing and is returning a StatusBadRequest",
+			handler: NewCreateTaskAnsiblePlaybookHandler(
+				service.NewMockAnsiblePlaybookService(),
+				logger.NewFakeLogger(),
+			),
+			method: http.MethodPost,
+			path:   "/tasks/ansible-playbook/1/versions/v1.0.0",
+			arrangeContextFunc: func(r *http.Request, w http.ResponseWriter) echo.Context {
+				r = httptest.NewRequest(http.MethodPost, "/", strings.NewReader(`{"playbooks":["playbook.yml"]}`))
+				r.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
+				c := echo.New().NewContext(r, w)
+				c.SetParamNames("project_id", "version")
+				c.SetParamValues("1", "v1.0.0")
+				return c
+			},
+			// No mock Run/GenerateID expectations: a panic would prove the task was wrongly accepted
+			assertTestFunc: func(t *testing.T, rec *httptest.ResponseRecorder) {
+				var body *response.TaskErrorResponse
+				expectedBody := &response.TaskErrorResponse{
+					Error:  fmt.Sprintf("%s: %s", ErrInvalidRequestPayload, "Key: 'AnsiblePlaybookParameters.Inventory' Error:Field validation for 'Inventory' failed on the 'required' tag"),
+					Status: http.StatusBadRequest,
+				}
+				err := json.Unmarshal(rec.Body.Bytes(), &body)
+				assert.NoError(t, err)
+				assert.Equal(t, expectedBody, body)
+				assert.Equal(t, http.StatusBadRequest, rec.Code)
+			},
+		},
+		{
+			desc: "Testing CreateTaskAnsiblePlaybookHandler.Handle responding with an error when project version a..b is invalid and is returning a StatusBadRequest",
+			handler: NewCreateTaskAnsiblePlaybookHandler(
+				service.NewMockAnsiblePlaybookService(),
+				logger.NewFakeLogger(),
+			),
+			method: http.MethodPost,
+			path:   "/tasks/ansible-playbook/1/versions/a..b",
+			arrangeContextFunc: func(r *http.Request, w http.ResponseWriter) echo.Context {
+				r = httptest.NewRequest(http.MethodPost, "/", strings.NewReader(`{"playbooks":["playbook.yml"],"inventory":"inventory.yml"}`))
+				r.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
+				c := echo.New().NewContext(r, w)
+				c.SetParamNames("project_id", "version")
+				c.SetParamValues("1", "a..b")
+				return c
+			},
+			// No mock Run/GenerateID expectations: a panic would prove the task was wrongly accepted
+			assertTestFunc: func(t *testing.T, rec *httptest.ResponseRecorder) {
+				var body *response.TaskErrorResponse
+				expectedBody := &response.TaskErrorResponse{
+					Error:  fmt.Sprintf("%s: %s", ErrInvalidRequestPayload, "invalid project version: a..b"),
+					Status: http.StatusBadRequest,
+				}
+				err := json.Unmarshal(rec.Body.Bytes(), &body)
+				assert.NoError(t, err)
+				assert.Equal(t, expectedBody, body)
+				assert.Equal(t, http.StatusBadRequest, rec.Code)
 			},
 		},
 	}

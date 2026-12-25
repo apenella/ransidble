@@ -93,14 +93,15 @@ func (suite *SuiteGetTask) TestGetTask() {
 			method:             "GET",
 			url:                "http://" + suite.listenAddress + "/tasks/project-1",
 			expectedStatusCode: nethttp.StatusOK,
-			expectedBody:       "{\"command\":\"ansible-playbook\",\"completed_at\":\"0000-01-01T01:01:01\",\"created_at\":\"0000-01-01T01:01:01\",\"executed_at\":\"0000-01-01T01:01:01\",\"id\":\"1\",\"parameters\":{\"playbooks\":[\"playbook.yml\"],\"inventory\":\"inventory.yml\"},\"project_id\":\"project-1\",\"status\":\"ACCEPTED\"}",
+			expectedBody:       "{\"command\":\"ansible-playbook\",\"completed_at\":\"0000-01-01T01:01:01\",\"created_at\":\"0000-01-01T01:01:01\",\"executed_at\":\"0000-01-01T01:01:01\",\"id\":\"1\",\"parameters\":{\"playbooks\":[\"playbook.yml\"],\"inventory\":\"inventory.yml\"},\"project_id\":\"project-1\",\"project_version\":\"v1.0.0\",\"status\":\"ACCEPTED\"}",
 			arrangeTest: func() {
 				// the task repository is mocked and returns a valid task
 				repository := repository.NewMockTaskRepository()
 				repository.On("Find", "project-1").Return(&entity.Task{
-					ID:        "1",
-					ProjectID: "project-1",
-					Command:   entity.AnsiblePlaybookCommand,
+					ID:             "1",
+					ProjectID:      "project-1",
+					ProjectVersion: "v1.0.0",
+					Command:        entity.AnsiblePlaybookCommand,
 					Parameters: &entity.AnsiblePlaybookParameters{
 						Playbooks: []string{"playbook.yml"},
 						Inventory: "inventory.yml",

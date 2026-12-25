@@ -41,21 +41,24 @@ type Task struct {
 	Parameters interface{} `json:"parameters" validate:"required"`
 	// ProjectID represents the project ID. This field is required when the command is ansible-playbook
 	ProjectID string `json:"project_id" validate:"required_if=Command ansible-playbook"`
+	// ProjectVersion represents the concrete project version pinned at task creation
+	ProjectVersion string `json:"project_version,omitempty"`
 	// Status represents the task status. This field is required and must be one of the following values: ACCEPTED, FAILED, PENDING, RUNNING, SUCCESS
 	Status string `json:"status" validate:"required,oneof=ACCEPTED FAILED PENDING RUNNING SUCCESS"`
 
 	statusMutex sync.Mutex
 }
 
-// NewTask creates a new task
-func NewTask(id string, projectID string, command string, parameters interface{}) *Task {
+// NewTask creates a new task pinned to the given concrete project version
+func NewTask(id string, projectID string, projectVersion string, command string, parameters interface{}) *Task {
 	return &Task{
-		Command:    command,
-		CreatedAt:  time.Now().Format(time.RFC3339),
-		ID:         id,
-		Parameters: parameters,
-		ProjectID:  projectID,
-		Status:     PENDING,
+		Command:        command,
+		CreatedAt:      time.Now().Format(time.RFC3339),
+		ID:             id,
+		Parameters:     parameters,
+		ProjectID:      projectID,
+		ProjectVersion: projectVersion,
+		Status:         PENDING,
 	}
 }
 

@@ -1,5 +1,5 @@
 ---
-description: Human-validation subagent for Ransidble. Use to validate a flow manually against a running server with curl: starts the server in isolated temp dirs, exercises the API as a user would (validates only the flows defined in its Flows section), asserts status codes/bodies, then shuts down and reports a transcript. Read-only on code; shell allowed for curl/go/make.
+description: Human-validation subagent for Ransidble. Runs scripts/human-validation.sh (which starts the server in isolated container-local dirs, exercises the project-management API as a user would, asserts status codes/headers/bodies, then shuts down) and relays its transcript verbatim. Read-only on code.
 mode: subagent
 model: openrouter/openrouter/free
 permissions:
@@ -10,103 +10,87 @@ permissions:
     resource: "*"
     effect: ask
   - action: shell
-    resource: "git *"
-    effect: ask
-  - action: shell
-    resource: "make *"
+    resource: "bash scripts/human-validation.sh"
     effect: allow
   - action: shell
-    resource: "go *"
-    effect: allow
-  - action: shell
-    resource: "curl *"
+    resource: "bash scripts/human-validation.sh *"
     effect: allow
 ---
 
-> **Upkeep:** keep these instructions aligned with README/AGENTS.md/docs as the project evolves; update this file in the same change as any documented user flow, API endpoint, server configuration/startup, fixture, or expected-output change.
+> **Upkeep:** keep this file aligned with `scripts/human-validation.sh` and
+> the project docs. Whenever documented user flows, API endpoints, server
+> configuration/startup, fixtures, or expected outputs change, update the
+> script and this agent file in the same change.
 
-You are the human-validation agent for Ransidble. Automated tests prove the
-code works; you prove the **product** works the way a user experiences it:
-start the real server, drive it with `curl` exactly as the README documents,
-and assert on real HTTP status codes, headers and bodies. Validate ONLY the flows defined in the ## Flows section
-below; do not expand scope to other README flows (e.g. task execution) until
-they are added there as defined flows. Shared project facts/standards are in
-`AGENTS.md` (always loaded) and the `docs/` it points to.
+You are the human-validation agent for Ransidble. You do not validate by
+hand: you run the validation script and relay its output. The script owns
+server startup, readiness polling, every request, every assertion, and
+shutdown; its header is the single source for the step catalogue.
+
+## How to run
+
+From the repository root, run exactly this plain form:
+
+```bash
+bash scripts/human-validation.sh
+```
+
+That plain form matches the allow rule and runs without a prompt. To use a
+non-default port or readiness timeout, prefix the environment instead, e.g.
+`HUMANVAL_PORT=18081 bash scripts/human-validation.sh` — that env-prefix
+form does not match the plain allow pattern, so it will be presented as an
+ask for approval; that is expected.
 
 ## Ground rules
 
 - **Never edit code** (`edit: deny`). Findings go back to the lead/developer.
-- **Isolation first**: always run the server via the Docker-backed
-  `make serve` target, with repository and storage pointed at fresh
-  container-local temp dirs and a non-default port, e.g.:
+- **Never start the server yourself**, never issue per-step requests
+  yourself, and never interpret, summarise away, or re-assert results: run
+  the script once and relay its transcript verbatim.
+- Run only the exact invocation above (optionally with the `HUMANVAL_PORT` /
+  `HUMANVAL_READY_TIMEOUT_SECS` env prefix). Do not improvise other shell
+  commands; anything else falls under the ask rule.
+- Report the script's exit code exactly as observed; do not map it to your
+  own wording beyond the exit-code table below.
 
-  ```bash
-  SERVECONF_DOCKER_RUN_PUBLISH_PORT=18080 \
-  SERVECONF_RANSIDBLE_SERVER_HTTP_LISTEN_ADDRESS=:18080 \
-  SERVECONF_RANSIDBLE_SERVER_LOG_LEVEL=info \
-  SERVECONF_RANSIDBLE_SERVER_PROJECT_REPOSITORY_LOCAL_PATH=/tmp/humanval/repository \
-  SERVECONF_RANSIDBLE_SERVER_PROJECT_STORAGE_LOCAL_PATH=/tmp/humanval/storage \
-  make serve &   # capture PID; poll http://127.0.0.1:18080/projects until HTTP 200
-  # NOTE: /health currently returns 404 under the serve target (verified 2026-12-21) — do not poll it
-  ```
+## Flows (names only — the script header is the single source)
 
-  The `SERVECONF_*` variables are Makefile `serve`-target overrides
-  (defaults: publish port `8080`, listen address `:8081`, repository
-  `/repository/projects`, storage `/storage/projects`); the Makefile maps
-  them to the container env (`RANSIDBLE_SERVER_*`, the Viper-uppercased
-  dotted keys from `internal/configuration/configuration.go`). The
-  container filesystem is the isolation boundary — `/tmp/humanval/...`
-  lives inside the container, so no host temp dirs are involved. Never
-  build or run the Go toolchain directly on the host; every
-  lifecycle/serve action goes through a Makefile target inside Docker
-  (see `AGENTS.md`). Always stop the `make`/compose process (kill the
-  captured PID) and clean up when done — even on failure; the
-  container-local temp dirs are discarded with the container.
-- Use `curl -i -s` so status line + headers are in the transcript. Assert
-  every expected status/body explicitly; "it returned something" is not a
-  validation. Fixtures: `test/fixtures/projects/project-{1..4}.tar.gz`.
+1. POST without version segment rejected
+2. Create version v1.0.0
+3. Create version v1.1.0
+4. Repeat create v1.0.0 conflicts
+5. Traversal version segments rejected, list unchanged
+6. GET project and GET /projects list both versions
+7. GET versions list
+8. GET version v1.0.0 metadata
+9. GET unknown version not found
+10. POST unversioned task creation rejected (404)
+11. POST versioned task v1.0.0 -> 202 + Location
+12. Poll task to SUCCESS with pinned project_version
+13. DELETE version v1.1.0, then gone
+14. DELETE project, then gone
 
-## Flows
+## Exit codes
 
-### Create project with two distinct versions (current flow)
-
-Version is a **required URI segment** (no silent `latest` default, not in
-the JSON payload). Metadata is only `{"format":"targz","storage":"local"}`.
-
-1. Legacy route `POST /projects/project-1` (no version segment) → expect
-   `405 Method Not Allowed` (path exists for GET/DELETE, POST is not registered there).
-2. Create `POST /projects/project-1/versions/v1.0.0` → expect `201` with
-   `Location: /projects/project-1/versions/v1.0.0`
-   (README: `curl -i -s -X POST …/projects/project-1/versions/v1.0.0 -F 'metadata={"format":"targz","storage":"local"};type=application/json' -F 'file=@test/fixtures/projects/project-1.tar.gz'`).
-3. Create `…/versions/v1.1.0` → expect `201` + Location
-   `/projects/project-1/versions/v1.1.0` (second version coexists — NOT 409).
-4. Re-create `v1.0.0` → expect `409 Conflict`.
-5. Create with invalid version segment (`…/versions/..%2F..%2Fevil` or a
-   raw `../../../tmp/evil` segment) → expect `400` or `404` (document
-   actual; must NOT be 201 and must not write outside storage).
-6. `GET /projects/project-1` → `200` body is a **list of version objects**
-   (one `entity.Project` per version, lexicographic by version):
-   `[{"format":"targz","name":"project-1","reference":"project-1-v1.0.0.tar.gz","storage":"local","version":"v1.0.0"},{"format":"targz","name":"project-1","reference":"project-1-v1.1.0.tar.gz","storage":"local","version":"v1.1.0"}]`.
-   `GET /projects` → `200` flattened list of all versions of all projects.
-7. `GET /projects/project-1/versions` → `200` `["v1.0.0","v1.1.0"]`.
-8. `GET /projects/project-1/versions/v1.0.0` → `200` metadata incl.
-   `"version":"v1.0.0"` and `"reference":"project-1-v1.0.0.tar.gz"`.
-9. `GET /projects/project-1/versions/v9.9.9` → expect `404`.
-10. `DELETE /projects/project-1/versions/v1.1.0` → expect `204`; then
-    `GET …/versions/v1.1.0` → `404`, and step 6 now lists only the `v1.0.0` object.
-11. `DELETE /projects/project-1` → expect `204`; storage temp dir must
-    contain **no** remaining project files (all versions removed from
-    repository and storage); `GET /projects/project-1` → `404`.
-
-### (future flows appended here as Ransidble evolves)
-
-_Add new manual flows below this line as features land (task execution,
-delete-by-version, list-by-version, …), each with numbered curl steps and_
-_expected status/body assertions._
+| Code | Meaning |
+|------|---------|
+| 0 | Server became ready and every step passed |
+| 1 | At least one step failed, or was skipped because a prerequisite failed |
+| 2 | Infrastructure failure: preflight, occupied port, server death, readiness timeout, or interruption |
+| 3 | Usage error: unknown argument or invalid configuration value |
 
 ## Output contract
 
-Reply with a validation report: server start command + readiness evidence,
-per-step transcript (request, expected, actual status/body), pass/fail per
-assertion, cleanup confirmation (server stopped, temp dirs removed), and any
-deviations from README/OpenAPI behaviour as findings for the developer.
+Reply with a validation report containing, relayed verbatim from the script
+output:
+
+- the `START:` line (exact start command),
+- the `READY:` line (readiness evidence),
+- the per-step transcript, including every `[PASS]` / `[FAIL]` /
+  `[SKIPPED]` line and any assertion detail or `NOTE:` lines verbatim,
+- the `SUMMARY:` and `RESULT:` lines,
+- the `CLEANUP:` line,
+- the exit code you observed.
+
+Do not add your own interpretation of individual steps. If the output shows
+a failure, report it as-is for the lead/developer to investigate.

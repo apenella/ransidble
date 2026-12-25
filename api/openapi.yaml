@@ -287,7 +287,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ProjectErrorResponse'
-  /tasks/ansible-playbook/{project_id}:
+  /tasks/ansible-playbook/{project_id}/versions/{version}:
     post:
       summary: Create a new Ansible playbook task
       parameters:
@@ -297,6 +297,13 @@ paths:
           required: true
           schema:
             type: string
+        - name: version
+          in: path
+          description: The concrete project version label to pin for the task. Required; arbitrary labels are accepted provided they match ^[A-Za-z0-9][A-Za-z0-9._-]*$ and contain no "..".
+          required: true
+          schema:
+            type: string
+            pattern: '^[A-Za-z0-9][A-Za-z0-9._-]*$'
       requestBody:
         description: Ansible playbook execution parameters
         required: true
@@ -313,13 +320,13 @@ paths:
               schema:
                 type: string
         400:
-          description: Bad request, such as missing project ID or invalid request payload
+          description: Bad request, such as missing project ID, missing or invalid version label, or invalid request payload
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/TaskErrorResponse'
         404:
-          description: Bad request, project ID not found
+          description: Project or version not found
           content:
             application/json:
               schema:
@@ -594,6 +601,9 @@ components:
         project_id:
           type: string
           description: The project associated with the task
+        project_version:
+          type: string
+          description: Concrete project version pinned at task creation
         status:
           type: string
           description: The current status of the task
@@ -613,6 +623,7 @@ components:
         command: "ansible-playbook"
         status: "RUNNING"
         project_id: "project-1"
+        project_version: "v1.0.0"
         parameters:
           playbooks: ["site.yml"]
           inventory: "inventory.ini"

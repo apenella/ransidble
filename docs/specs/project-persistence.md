@@ -72,7 +72,7 @@ Port: `Find`, `FindV2`, `FindVersion`, `FindAll`, `Delete`, `DeleteVersion`,
 
 | Operation | Semantics |
 |---|---|
-| `Find(id)` | Legacy convenience: the version labelled `latest` (`entity.FallbackVersion`). Errors if the project or that label is absent. Exists for not-yet-migrated internal callers (tasks/workspace); the API does not use it. |
+| `Find(id)` | Legacy convenience: the version labelled `latest` (`entity.FallbackVersion`). Errors if the project or that label is absent. Exists for not-yet-migrated internal callers; tasks/workspace now use `FindVersion` with the pinned version (see the task spec §4) and the API does not use it. |
 | `FindV2(id)` | All versions of a project, sorted lexicographically by version. Missing project → wraps sentinel `ErrProjectNotFound` (domain/core/error). |
 | `FindVersion(id, version)` | One version; empty version → `latest` (internal fallback only). Missing project **or** version → `ErrProjectNotFound` (matchable with `errors.Is`). |
 | `FindAll()` | Every version of every project (flattened), sorted by name then version. Unreadable record-sets are skipped (logged), not fatal. |

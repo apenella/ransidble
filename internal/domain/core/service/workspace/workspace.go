@@ -140,7 +140,16 @@ func (w *Workspace) Prepare() error {
 		return ErrProjectNotProvided
 	}
 
-	project, err := w.repository.Find(projectID)
+	if w.task.ProjectVersion == "" {
+		w.logger.Error(domainerror.ErrProjectVersionNotProvided.Error(), map[string]interface{}{
+			"component":  "Workspace.Prepare",
+			"package":    "github.com/apenella/ransidble/internal/domain/core/service/workspace",
+			"project_id": projectID,
+		})
+		return domainerror.NewProjectVersionNotProvidedError(domainerror.ErrProjectVersionNotProvided)
+	}
+
+	project, err := w.repository.FindVersion(projectID, w.task.ProjectVersion)
 	if err != nil {
 		w.logger.Error(fmt.Sprintf("%s: %s", ErrFindingProject, err.Error()), map[string]interface{}{
 			"component":  "Workspace.Prepare",

@@ -12,6 +12,8 @@ Related specs (indexed here and in `AGENTS.md` → Context sources):
   — project/versioning API contract.
 - [`docs/specs/project-persistence.md`](specs/project-persistence.md) —
   storage-level contract for persisted projects/versions.
+- [`docs/specs/task-management-and-execution.md`](specs/task-management-and-execution.md)
+  — task lifecycle/execution contract (current behaviour vs planned).
 
 ## Overview
 

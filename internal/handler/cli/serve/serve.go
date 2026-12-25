@@ -2,6 +2,7 @@ package serve
 
 import (
 	"fmt"
+	"net/http"
 	"os"
 	"os/signal"
 	"sync"
@@ -205,6 +206,11 @@ func NewCommand(config *configuration.Configuration) *cobra.Command {
 
 			router.POST(server.CreateProjectPath, createProjectHandler.Handle)
 			router.POST(server.CreateTaskAnsiblePlaybookPath, createTaskAnsiblePlaybookHandler.Handle)
+			// Retired unversioned route: respond 404 until a future 'latest' capability lands.
+			// (Without this explicit route Echo answers 405 in the full serve router.)
+			router.POST("/tasks/ansible-playbook/:project_id", func(c echo.Context) error {
+				return c.JSON(http.StatusNotFound, map[string]string{"message": "Not Found"})
+			})
 			router.GET(server.GetTaskPath, getTaskHandler.Handle)
 			router.GET(server.GetProjectPath, getProjectHandler.Handle)
 			router.GET(server.GetProjectsPath, getProjectListHandler.Handle)

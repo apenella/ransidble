@@ -18,6 +18,8 @@ type TaskResponse struct {
 	Parameters interface{} `json:"parameters" validate:"required"`
 	// Project represents the project
 	ProjectID string `json:"project_id" validate:"required"`
+	// ProjectVersion represents the concrete project version pinned at task creation
+	ProjectVersion string `json:"project_version,omitempty"`
 	// Status represents the status of the task
 	Status string `json:"status" validate:"required"`
 }

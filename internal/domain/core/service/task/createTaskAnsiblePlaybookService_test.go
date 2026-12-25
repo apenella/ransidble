@@ -12,6 +12,7 @@ import (
 	"github.com/apenella/ransidble/internal/infrastructure/logger"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/mock"
 )
 
 func TestGenerateID(t *testing.T) {
@@ -32,11 +33,12 @@ func TestGenerateID(t *testing.T) {
 
 func TestRun(t *testing.T) {
 	tests := []struct {
-		desc        string
-		err         error
-		service     *CreateTaskAnsiblePlaybookService
-		task        *entity.Task
-		arrangeFunc func(*testing.T, *CreateTaskAnsiblePlaybookService)
+		desc              string
+		err               error
+		service           *CreateTaskAnsiblePlaybookService
+		task              *entity.Task
+		arrangeFunc       func(*testing.T, *CreateTaskAnsiblePlaybookService)
+		assertFindVersion bool
 	}{
 		{
 			desc: "Testing error running a task on the CreateTaskAnsiblePlaybookService having a nil executor",
@@ -110,10 +112,11 @@ func TestRun(t *testing.T) {
 				logger.NewFakeLogger(),
 			),
 			task: &entity.Task{
-				ProjectID: "project-id",
+				ProjectID:      "project-id",
+				ProjectVersion: "v1.0.0",
 			},
 			arrangeFunc: func(t *testing.T, service *CreateTaskAnsiblePlaybookService) {
-				service.projectRepository.(*repository.MockProjectRepository).On("Find", "project-id").Return(nil, errors.New("error finding project"))
+				service.projectRepository.(*repository.MockProjectRepository).On("FindVersion", "project-id", "v1.0.0").Return(nil, errors.New("error finding project"))
 			},
 		},
 		{
@@ -126,25 +129,27 @@ func TestRun(t *testing.T) {
 				logger.NewFakeLogger(),
 			),
 			task: &entity.Task{
-				ID:         "task-id",
-				Status:     "PENDING",
-				Parameters: &entity.AnsiblePlaybookParameters{},
-				Command:    "ansible-playbook",
-				ProjectID:  "project-id",
+				ID:             "task-id",
+				Status:         "PENDING",
+				Parameters:     &entity.AnsiblePlaybookParameters{},
+				Command:        "ansible-playbook",
+				ProjectID:      "project-id",
+				ProjectVersion: "v1.0.0",
 			},
 			arrangeFunc: func(t *testing.T, service *CreateTaskAnsiblePlaybookService) {
-				service.projectRepository.(*repository.MockProjectRepository).On("Find", "project-id").Return(&entity.Project{
+				service.projectRepository.(*repository.MockProjectRepository).On("FindVersion", "project-id", "v1.0.0").Return(&entity.Project{
 					Name:      "project-id",
 					Reference: "project-id",
 					Format:    "plain",
 					Storage:   "local",
 				}, nil)
 				service.taskRepository.(*repository.MockTaskRepository).On("SafeStore", "task-id", &entity.Task{
-					ID:         "task-id",
-					Status:     "PENDING",
-					Parameters: &entity.AnsiblePlaybookParameters{},
-					Command:    "ansible-playbook",
-					ProjectID:  "project-id",
+					ID:             "task-id",
+					Status:         "PENDING",
+					Parameters:     &entity.AnsiblePlaybookParameters{},
+					Command:        "ansible-playbook",
+					ProjectID:      "project-id",
+					ProjectVersion: "v1.0.0",
 				}).Return(errors.New("error storing task"))
 			},
 		},
@@ -158,34 +163,81 @@ func TestRun(t *testing.T) {
 				logger.NewFakeLogger(),
 			),
 			task: &entity.Task{
-				ID:         "task-id",
-				Status:     "PENDING",
-				Parameters: &entity.AnsiblePlaybookParameters{},
-				Command:    "ansible-playbook",
-				ProjectID:  "project-id",
+				ID:             "task-id",
+				Status:         "PENDING",
+				Parameters:     &entity.AnsiblePlaybookParameters{},
+				Command:        "ansible-playbook",
+				ProjectID:      "project-id",
+				ProjectVersion: "v1.0.0",
 			},
 			arrangeFunc: func(t *testing.T, service *CreateTaskAnsiblePlaybookService) {
-				service.projectRepository.(*repository.MockProjectRepository).On("Find", "project-id").Return(&entity.Project{
+				service.projectRepository.(*repository.MockProjectRepository).On("FindVersion", "project-id", "v1.0.0").Return(&entity.Project{
 					Name:      "project-id",
 					Reference: "project-id",
 					Format:    "plain",
 					Storage:   "local",
 				}, nil)
 				service.taskRepository.(*repository.MockTaskRepository).On("SafeStore", "task-id", &entity.Task{
-					ID:         "task-id",
-					Status:     "PENDING",
-					Parameters: &entity.AnsiblePlaybookParameters{},
-					Command:    "ansible-playbook",
-					ProjectID:  "project-id",
+					ID:             "task-id",
+					Status:         "PENDING",
+					Parameters:     &entity.AnsiblePlaybookParameters{},
+					Command:        "ansible-playbook",
+					ProjectID:      "project-id",
+					ProjectVersion: "v1.0.0",
 				}).Return(nil)
 				service.executor.(*repository.MockTaskExecutor).On("Execute", &entity.Task{
-					ID:         "task-id",
-					Status:     "PENDING",
-					Parameters: &entity.AnsiblePlaybookParameters{},
-					Command:    "ansible-playbook",
-					ProjectID:  "project-id",
+					ID:             "task-id",
+					Status:         "PENDING",
+					Parameters:     &entity.AnsiblePlaybookParameters{},
+					Command:        "ansible-playbook",
+					ProjectID:      "project-id",
+					ProjectVersion: "v1.0.0",
 				}).Return(errors.New("error executing task"))
 			},
+		},
+		{
+			desc: "Testing error running a task having an empty project version",
+			err:  domainerror.NewProjectVersionNotProvidedError(domainerror.ErrProjectVersionNotProvided),
+			service: NewCreateTaskAnsiblePlaybookService(
+				repository.NewMockTaskExecutor(),
+				repository.NewMockTaskRepository(),
+				repository.NewMockProjectRepository(),
+				logger.NewFakeLogger(),
+			),
+			task: &entity.Task{
+				ProjectID: "project-id",
+			},
+			arrangeFunc: nil,
+		},
+		{
+			desc: "Testing error running a task having an invalid project version ..evil",
+			err:  domainerror.NewProjectVersionNotProvidedError(fmt.Errorf("invalid project version: ..evil")),
+			service: NewCreateTaskAnsiblePlaybookService(
+				repository.NewMockTaskExecutor(),
+				repository.NewMockTaskRepository(),
+				repository.NewMockProjectRepository(),
+				logger.NewFakeLogger(),
+			),
+			task: &entity.Task{
+				ProjectID:      "project-id",
+				ProjectVersion: "..evil",
+			},
+			arrangeFunc: nil,
+		},
+		{
+			desc: "Testing error running a task having an invalid project version -bad",
+			err:  domainerror.NewProjectVersionNotProvidedError(fmt.Errorf("invalid project version: -bad")),
+			service: NewCreateTaskAnsiblePlaybookService(
+				repository.NewMockTaskExecutor(),
+				repository.NewMockTaskRepository(),
+				repository.NewMockProjectRepository(),
+				logger.NewFakeLogger(),
+			),
+			task: &entity.Task{
+				ProjectID:      "project-id",
+				ProjectVersion: "-bad",
+			},
+			arrangeFunc: nil,
 		},
 		{
 			desc: "Testing success running a task on the CreateTaskAnsiblePlaybookService",
@@ -197,34 +249,38 @@ func TestRun(t *testing.T) {
 				logger.NewFakeLogger(),
 			),
 			task: &entity.Task{
-				ID:         "task-id",
-				Status:     "PENDING",
-				Parameters: &entity.AnsiblePlaybookParameters{},
-				Command:    "ansible-playbook",
-				ProjectID:  "project-id",
+				ID:             "task-id",
+				Status:         "PENDING",
+				Parameters:     &entity.AnsiblePlaybookParameters{},
+				Command:        "ansible-playbook",
+				ProjectID:      "project-id",
+				ProjectVersion: "v1.0.0",
 			},
 			arrangeFunc: func(t *testing.T, service *CreateTaskAnsiblePlaybookService) {
-				service.projectRepository.(*repository.MockProjectRepository).On("Find", "project-id").Return(&entity.Project{
+				service.projectRepository.(*repository.MockProjectRepository).On("FindVersion", "project-id", "v1.0.0").Return(&entity.Project{
 					Name:      "project-id",
 					Reference: "project-id",
 					Format:    "plain",
 					Storage:   "local",
 				}, nil)
 				service.taskRepository.(*repository.MockTaskRepository).On("SafeStore", "task-id", &entity.Task{
-					ID:         "task-id",
-					Status:     "PENDING",
-					Parameters: &entity.AnsiblePlaybookParameters{},
-					Command:    "ansible-playbook",
-					ProjectID:  "project-id",
+					ID:             "task-id",
+					Status:         "PENDING",
+					Parameters:     &entity.AnsiblePlaybookParameters{},
+					Command:        "ansible-playbook",
+					ProjectID:      "project-id",
+					ProjectVersion: "v1.0.0",
 				}).Return(nil)
 				service.executor.(*repository.MockTaskExecutor).On("Execute", &entity.Task{
-					ID:         "task-id",
-					Status:     "PENDING",
-					Parameters: &entity.AnsiblePlaybookParameters{},
-					Command:    "ansible-playbook",
-					ProjectID:  "project-id",
+					ID:             "task-id",
+					Status:         "PENDING",
+					Parameters:     &entity.AnsiblePlaybookParameters{},
+					Command:        "ansible-playbook",
+					ProjectID:      "project-id",
+					ProjectVersion: "v1.0.0",
 				}).Return(nil)
 			},
+			assertFindVersion: true,
 		},
 	}
 
@@ -240,6 +296,12 @@ func TestRun(t *testing.T) {
 			err := test.service.Run(context.TODO(), test.task)
 			if err != nil {
 				assert.Equal(t, test.err, err)
+			}
+			if mockRepo, ok := test.service.projectRepository.(*repository.MockProjectRepository); ok && mockRepo != nil {
+				mockRepo.AssertNotCalled(t, "Find", mock.Anything)
+				if test.assertFindVersion {
+					mockRepo.AssertCalled(t, "FindVersion", "project-id", "v1.0.0")
+				}
 			}
 		})
 	}

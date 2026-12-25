@@ -104,7 +104,7 @@ func (suite *SuiteCreateTaskAnsiblePlaybook) TestCreateTaskAnsiblePlaybook() {
 		{
 			desc:       "Testing a request to create an Ansible Playbook task successfully that returns a StatusAccepted status code",
 			method:     "POST",
-			url:        "http://" + suite.listenAddress + "/tasks/ansible-playbook/project-1",
+			url:        "http://" + suite.listenAddress + "/tasks/ansible-playbook/project-1/versions/v1.0.0",
 			parameters: io.NopCloser(strings.NewReader(`{"playbooks": ["site.yml"], "inventory": "127.0.0.1,", "connection": "local"}`)),
 			arrangeTest: func(suite *SuiteCreateTaskAnsiblePlaybook) (*executor.Dispatch, error) {
 				// ansibleExecutorMock is a mock dependency to avoid executing the playbook on every test
@@ -159,7 +159,7 @@ func (suite *SuiteCreateTaskAnsiblePlaybook) TestCreateTaskAnsiblePlaybook() {
 		{
 			desc:   "Testing a request to create an Ansible Playbook task successfully passing all the parameters that returns a StatusAccepted status code",
 			method: "POST",
-			url:    "http://" + suite.listenAddress + "/tasks/ansible-playbook/project-1",
+			url:    "http://" + suite.listenAddress + "/tasks/ansible-playbook/project-1/versions/v1.0.0",
 			parameters: io.NopCloser(strings.NewReader(`
 		{
 		  "playbooks": ["playbook1.yml", "playbook2.yml"],
@@ -303,7 +303,7 @@ func (suite *SuiteCreateTaskAnsiblePlaybook) TestCreateTaskAnsiblePlaybook() {
 		{
 			desc:       "Testing a request to create an Ansible Playbook task for a non existing project that returns a StatusNotFound status code",
 			method:     "POST",
-			url:        "http://" + suite.listenAddress + "/tasks/ansible-playbook/non-existing-project",
+			url:        "http://" + suite.listenAddress + "/tasks/ansible-playbook/non-existing-project/versions/v1.0.0",
 			parameters: io.NopCloser(strings.NewReader(`{"playbooks": ["site.yml"], "inventory": "127.0.0.1,", "connection": "local"}`)),
 			arrangeTest: func(suite *SuiteCreateTaskAnsiblePlaybook) (*executor.Dispatch, error) {
 				// ansibleExecutorMock is a mock dependency to avoid executing the playbook on every test
@@ -333,7 +333,7 @@ func (suite *SuiteCreateTaskAnsiblePlaybook) TestCreateTaskAnsiblePlaybook() {
 		{
 			desc:       "Testing a request to create an Ansible Playbook task with an invalid payload (missing inventory) that returns a StatusBadRequest status code",
 			method:     "POST",
-			url:        "http://" + suite.listenAddress + "/tasks/ansible-playbook/project-1",
+			url:        "http://" + suite.listenAddress + "/tasks/ansible-playbook/project-1/versions/v1.0.0",
 			parameters: io.NopCloser(strings.NewReader(`{"playbooks": ["site.yml"], "connection": "local"}`)),
 			arrangeTest: func(suite *SuiteCreateTaskAnsiblePlaybook) (*executor.Dispatch, error) {
 				// ansibleExecutor is not required for this test. An error is expected before the executor is called
@@ -345,6 +345,50 @@ func (suite *SuiteCreateTaskAnsiblePlaybook) TestCreateTaskAnsiblePlaybook() {
 				return dispatcher, nil
 			},
 			expectedStatusCode: nethttp.StatusBadRequest,
+		},
+		{
+			desc:       "Testing a request to create an Ansible Playbook task for a non existing version of an existing project that returns a StatusNotFound status code",
+			method:     "POST",
+			url:        "http://" + suite.listenAddress + "/tasks/ansible-playbook/project-1/versions/v9.9.9",
+			parameters: io.NopCloser(strings.NewReader(`{"playbooks": ["site.yml"], "inventory": "127.0.0.1,", "connection": "local"}`)),
+			arrangeTest: func(suite *SuiteCreateTaskAnsiblePlaybook) (*executor.Dispatch, error) {
+				ansibleExecutor := executor.NewMockAnsiblePlaybookExecutor()
+				ansibleExecutor.On("Run", mock.Anything, mock.Anything, mock.Anything).Return(nil)
+				dispatcher, err := arrangeTaskAnsiblePlaybookRouter(suite.router, ansibleExecutor)
+				if err != nil {
+					return nil, fmt.Errorf("error arranging router: %s", err)
+				}
+				return dispatcher, nil
+			},
+			expectedStatusCode: nethttp.StatusNotFound,
+		},
+		{
+			desc:       "Testing a request to the unversioned create task endpoint that returns a StatusNotFound status code",
+			method:     "POST",
+			url:        "http://" + suite.listenAddress + "/tasks/ansible-playbook/project-1",
+			parameters: io.NopCloser(strings.NewReader(`{"playbooks": ["site.yml"], "inventory": "127.0.0.1,", "connection": "local"}`)),
+			arrangeTest: func(suite *SuiteCreateTaskAnsiblePlaybook) (*executor.Dispatch, error) {
+				dispatcher, err := arrangeTaskAnsiblePlaybookRouter(suite.router, nil)
+				if err != nil {
+					return nil, fmt.Errorf("error arranging router: %s", err)
+				}
+				return dispatcher, nil
+			},
+			expectedStatusCode: nethttp.StatusNotFound,
+		},
+		{
+			desc:       "Testing a request to the create task endpoint with a missing version segment that returns a StatusNotFound status code",
+			method:     "POST",
+			url:        "http://" + suite.listenAddress + "/tasks/ansible-playbook/project-1/versions/",
+			parameters: io.NopCloser(strings.NewReader(`{"playbooks": ["site.yml"], "inventory": "127.0.0.1,", "connection": "local"}`)),
+			arrangeTest: func(suite *SuiteCreateTaskAnsiblePlaybook) (*executor.Dispatch, error) {
+				dispatcher, err := arrangeTaskAnsiblePlaybookRouter(suite.router, nil)
+				if err != nil {
+					return nil, fmt.Errorf("error arranging router: %s", err)
+				}
+				return dispatcher, nil
+			},
+			expectedStatusCode: nethttp.StatusNotFound,
 		},
 	}
 

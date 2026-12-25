@@ -143,13 +143,17 @@ the format has one (e.g. `myproject-1.2.3.tar.gz`).
 Prohibited (decision D6). Publish changed code under a new version. No
 `PUT`, no conditional-request machinery.
 
-## 6. Tasks and project versions (deferred)
+## 6. Tasks and project versions
 
-Task execution does not yet pin a concrete version (tasks currently resolve
-the project through the repository's `latest`-fallback `Find`). Planned
-direction, when taken up: task requests carry an explicit version, resolved
-to a concrete stored version at creation time and retained on the task
-record — never a moving alias resolved at execution time.
+Task execution pins a concrete version (implemented): task requests carry
+an explicit version in the path
+(`POST /tasks/ansible-playbook/{project_id}/versions/{version}`), resolved
+to a concrete stored version at creation time via `FindVersion` and retained
+on the task record as `project_version` — never a moving alias resolved at
+execution time. See
+[`task-management-and-execution.md`](task-management-and-execution.md)
+(version resolution and pinning in its §4), including the supersession of D5
+for task resolution recorded there.
 
 ## 7. Design decisions (explicit)
 

@@ -10,10 +10,11 @@ func TestNewTask(t *testing.T) {
 	t.Log("Testing task entity creation")
 	t.Parallel()
 
-	task := NewTask("id", "project-id", "command", map[string]interface{}{})
+	task := NewTask("id", "project-id", "v1.0.0", "command", map[string]interface{}{})
 
 	assert.Equal(t, "id", task.ID)
 	assert.Equal(t, "project-id", task.ProjectID)
+	assert.Equal(t, "v1.0.0", task.ProjectVersion)
 	assert.Equal(t, "command", task.Command)
 	assert.Equal(t, map[string]interface{}{}, task.Parameters)
 	assert.Equal(t, PENDING, task.Status)
@@ -21,11 +22,12 @@ func TestNewTask(t *testing.T) {
 
 func TestTaskValidate(t *testing.T) {
 	type fields struct {
-		Command    string
-		ID         string
-		Parameters interface{}
-		ProjectID  string
-		Status     string
+		Command        string
+		ID             string
+		Parameters     interface{}
+		ProjectID      string
+		ProjectVersion string
+		Status         string
 	}
 	tests := []struct {
 		desc    string
@@ -34,6 +36,17 @@ func TestTaskValidate(t *testing.T) {
 	}{
 		{
 			desc: "Validating a task entity ",
+			fields: fields{
+				Command:    "ansible-playbook",
+				ID:         "task-id",
+				Parameters: map[string]interface{}{},
+				ProjectID:  "project-id",
+				Status:     "ACCEPTED",
+			},
+			wantErr: false,
+		},
+		{
+			desc: "Validating a task entity with empty project version still valid",
 			fields: fields{
 				Command:    "ansible-playbook",
 				ID:         "task-id",
@@ -126,11 +139,12 @@ func TestTaskValidate(t *testing.T) {
 			t.Log(test.desc)
 
 			task := &Task{
-				Command:    test.fields.Command,
-				ID:         test.fields.ID,
-				Parameters: test.fields.Parameters,
-				ProjectID:  test.fields.ProjectID,
-				Status:     test.fields.Status,
+				Command:        test.fields.Command,
+				ID:             test.fields.ID,
+				Parameters:     test.fields.Parameters,
+				ProjectID:      test.fields.ProjectID,
+				ProjectVersion: test.fields.ProjectVersion,
+				Status:         test.fields.Status,
 			}
 
 			err := task.Validate()
@@ -149,7 +163,7 @@ func TestTaskValidate(t *testing.T) {
 func TestAccepted(t *testing.T) {
 	t.Log("Testing task entity accepted method")
 
-	task := NewTask("id", "project-id", "command", map[string]interface{}{})
+	task := NewTask("id", "project-id", "v1.0.0", "command", map[string]interface{}{})
 	task.Accepted()
 
 	assert.Equal(t, ACCEPTED, task.Status)
@@ -158,7 +172,7 @@ func TestAccepted(t *testing.T) {
 func TestRunning(t *testing.T) {
 	t.Log("Testing task entity running method")
 
-	task := NewTask("id", "project-id", "command", map[string]interface{}{})
+	task := NewTask("id", "project-id", "v1.0.0", "command", map[string]interface{}{})
 	task.Running()
 
 	assert.Equal(t, RUNNING, task.Status)
@@ -167,7 +181,7 @@ func TestRunning(t *testing.T) {
 func TestFailed(t *testing.T) {
 	t.Log("Testing task entity failed method")
 
-	task := NewTask("id", "project-id", "command", map[string]interface{}{})
+	task := NewTask("id", "project-id", "v1.0.0", "command", map[string]interface{}{})
 	task.Failed("error message")
 
 	assert.Equal(t, FAILED, task.Status)
@@ -177,7 +191,7 @@ func TestFailed(t *testing.T) {
 func TestSuccess(t *testing.T) {
 	t.Log("Testing task entity success method")
 
-	task := NewTask("id", "project-id", "command", map[string]interface{}{})
+	task := NewTask("id", "project-id", "v1.0.0", "command", map[string]interface{}{})
 	task.Success()
 
 	assert.Equal(t, SUCCESS, task.Status)

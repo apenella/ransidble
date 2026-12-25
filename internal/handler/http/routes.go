@@ -22,7 +22,7 @@ const (
 	// TaskBasePath is the base path for all task-related endpoints
 	TaskBasePath = "/tasks"
 	// CreateTaskAnsiblePlaybookPath is the endpoint to create a new Ansible playbook task
-	CreateTaskAnsiblePlaybookPath = "/tasks/ansible-playbook/:project_id"
+	CreateTaskAnsiblePlaybookPath = "/tasks/ansible-playbook/:project_id/versions/:version"
 	// GetTaskPath is the endpoint to get a task by ID
 	GetTaskPath = "/tasks/:id"
 	// GetTasksPath is the endpoint to list all tasks

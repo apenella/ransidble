@@ -1,6 +1,7 @@
 package mapper
 
 import (
+	"encoding/json"
 	"testing"
 
 	"github.com/apenella/ransidble/internal/domain/core/entity"
@@ -19,26 +20,28 @@ func TestToTaskResponse(t *testing.T) {
 		{
 			desc: "Testing task mapping",
 			task: &entity.Task{
-				Command:      "task-command",
-				CompletedAt:  "task-completed-at",
-				CreatedAt:    "task-created-at",
-				ErrorMessage: "task-error-message",
-				ExecutedAt:   "task-executed-at",
-				ID:           "task-id",
-				Parameters:   "task-parameters",
-				ProjectID:    "task-project-id",
-				Status:       "task-status",
+				Command:        "task-command",
+				CompletedAt:    "task-completed-at",
+				CreatedAt:      "task-created-at",
+				ErrorMessage:   "task-error-message",
+				ExecutedAt:     "task-executed-at",
+				ID:             "task-id",
+				Parameters:     "task-parameters",
+				ProjectID:      "task-project-id",
+				ProjectVersion: "v1.0.0",
+				Status:         "task-status",
 			},
 			expected: &response.TaskResponse{
-				Command:      "task-command",
-				CompletedAt:  "task-completed-at",
-				CreatedAt:    "task-created-at",
-				ErrorMessage: "task-error-message",
-				ExecutedAt:   "task-executed-at",
-				ID:           "task-id",
-				Parameters:   "task-parameters",
-				ProjectID:    "task-project-id",
-				Status:       "task-status",
+				Command:        "task-command",
+				CompletedAt:    "task-completed-at",
+				CreatedAt:      "task-created-at",
+				ErrorMessage:   "task-error-message",
+				ExecutedAt:     "task-executed-at",
+				ID:             "task-id",
+				Parameters:     "task-parameters",
+				ProjectID:      "task-project-id",
+				ProjectVersion: "v1.0.0",
+				Status:         "task-status",
 			},
 			mapper: NewTaskMapper(),
 		},
@@ -65,4 +68,20 @@ func TestToTaskResponse(t *testing.T) {
 			assert.Equal(t, test.expected, res)
 		})
 	}
+}
+
+// TestToTaskResponseJSONProjectVersion proves project_version key presence/absence via JSON marshaling
+func TestToTaskResponseJSONProjectVersion(t *testing.T) {
+	// Arrange
+	mapper := NewTaskMapper()
+
+	// Act
+	withVersion, err := json.Marshal(mapper.ToTaskResponse(&entity.Task{ProjectID: "project-1", ProjectVersion: "v1.0.0", Parameters: map[string]interface{}{}}))
+	assert.NoError(t, err)
+	withoutVersion, err := json.Marshal(mapper.ToTaskResponse(&entity.Task{ProjectID: "project-1", Parameters: map[string]interface{}{}}))
+	assert.NoError(t, err)
+
+	// Assert
+	assert.Contains(t, string(withVersion), `"project_version":"v1.0.0"`)
+	assert.NotContains(t, string(withoutVersion), `"project_version"`)
 }

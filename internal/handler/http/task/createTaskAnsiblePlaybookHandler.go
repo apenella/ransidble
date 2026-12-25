@@ -51,6 +51,7 @@ func (h *CreateTaskAnsiblePlaybookHandler) Handle(c echo.Context) error {
 	var httpStatus int
 	var projectNotFoundErr *domainerror.ProjectNotFoundError
 	var projectNotProvidedErr *domainerror.ProjectNotProvidedError
+	var projectVersionNotProvidedErr *domainerror.ProjectVersionNotProvidedError
 	var requestParameters request.AnsiblePlaybookParameters
 	var taskErrorResponseStatus int
 
@@ -71,6 +72,41 @@ func (h *CreateTaskAnsiblePlaybookHandler) Handle(c echo.Context) error {
 		return c.JSON(http.StatusBadRequest, errorResponse)
 	}
 
+	projectVersion := c.Param("version")
+	if projectVersion == "" {
+		errorResponse = &response.TaskErrorResponse{
+			Error:  domainerror.ErrProjectVersionNotProvided.Error(),
+			Status: http.StatusBadRequest,
+		}
+		h.logger.Error(
+			domainerror.ErrProjectVersionNotProvided.Error(),
+			map[string]interface{}{
+				"component":       "CreateTaskAnsiblePlaybookHandler.Handle",
+				"package":         "github.com/apenella/ransidble/internal/handler/http/task",
+				"project_id":      projectID,
+				"project_version": projectVersion,
+			})
+		return c.JSON(http.StatusBadRequest, errorResponse)
+	}
+
+	err = entity.ValidateProjectVersion(projectVersion)
+	if err != nil {
+		errorMsg = fmt.Sprintf("%s: %s", ErrInvalidRequestPayload, err.Error())
+		errorResponse = &response.TaskErrorResponse{
+			Error:  errorMsg,
+			Status: http.StatusBadRequest,
+		}
+		h.logger.Error(
+			errorMsg,
+			map[string]interface{}{
+				"component":       "CreateTaskAnsiblePlaybookHandler.Handle",
+				"package":         "github.com/apenella/ransidble/internal/handler/http/task",
+				"project_id":      projectID,
+				"project_version": projectVersion,
+			})
+		return c.JSON(http.StatusBadRequest, errorResponse)
+	}
+
 	err = c.Bind(&requestParameters)
 	if err != nil {
 		errorMsg = fmt.Sprintf("%s: %s", ErrBindingRequestPayload, err.Error())
@@ -81,9 +117,10 @@ func (h *CreateTaskAnsiblePlaybookHandler) Handle(c echo.Context) error {
 		h.logger.Error(
 			errorMsg,
 			map[string]interface{}{
-				"component":  "CreateTaskAnsiblePlaybookHandler.Handle",
-				"package":    "github.com/apenella/ransidble/internal/handler/http/task",
-				"project_id": projectID,
+				"component":       "CreateTaskAnsiblePlaybookHandler.Handle",
+				"package":         "github.com/apenella/ransidble/internal/handler/http/task",
+				"project_id":      projectID,
+				"project_version": projectVersion,
 			})
 		return c.JSON(http.StatusInternalServerError, errorResponse)
 	}
@@ -98,9 +135,10 @@ func (h *CreateTaskAnsiblePlaybookHandler) Handle(c echo.Context) error {
 		h.logger.Error(
 			errorMsg,
 			map[string]interface{}{
-				"component":  "CreateTaskAnsiblePlaybookHandler.Handle",
-				"package":    "github.com/apenella/ransidble/internal/handler/http/task",
-				"project_id": projectID,
+				"component":       "CreateTaskAnsiblePlaybookHandler.Handle",
+				"package":         "github.com/apenella/ransidble/internal/handler/http/task",
+				"project_id":      projectID,
+				"project_version": projectVersion,
 			})
 		return c.JSON(http.StatusBadRequest, errorResponse)
 	}
@@ -125,15 +163,16 @@ func (h *CreateTaskAnsiblePlaybookHandler) Handle(c echo.Context) error {
 		return c.JSON(http.StatusInternalServerError, errorResponse)
 	}
 
-	task := entity.NewTask(taskID, projectID, entity.AnsiblePlaybookCommand, parameters)
+	task := entity.NewTask(taskID, projectID, projectVersion, entity.AnsiblePlaybookCommand, parameters)
 
 	h.logger.Debug(
 		fmt.Sprintf("creating task %s to run an Ansible playbook on project %s\n", taskID, projectID),
 		map[string]interface{}{
-			"component":  "CreateTaskAnsiblePlaybookHandler.Handle",
-			"package":    "github.com/apenella/ransidble/internal/handler/http/task",
-			"project_id": projectID,
-			"task_id":    taskID,
+			"component":       "CreateTaskAnsiblePlaybookHandler.Handle",
+			"package":         "github.com/apenella/ransidble/internal/handler/http/task",
+			"project_id":      projectID,
+			"project_version": projectVersion,
+			"task_id":         taskID,
 		})
 
 	err = h.service.Run(ctx, task)
@@ -151,6 +190,11 @@ func (h *CreateTaskAnsiblePlaybookHandler) Handle(c echo.Context) error {
 			taskErrorResponseStatus = http.StatusBadRequest
 		}
 
+		if errors.As(err, &projectVersionNotProvidedErr) {
+			httpStatus = http.StatusBadRequest
+			taskErrorResponseStatus = http.StatusBadRequest
+		}
+
 		errorMsg = fmt.Sprintf("%s: %s", ErrRunningAnsiblePlaybook, err.Error())
 		errorResponse = &response.TaskErrorResponse{
 			Error:  errorMsg,
@@ -160,10 +204,11 @@ func (h *CreateTaskAnsiblePlaybookHandler) Handle(c echo.Context) error {
 		h.logger.Error(
 			errorMsg,
 			map[string]interface{}{
-				"component":  "CreateTaskAnsiblePlaybookHandler.Handle",
-				"package":    "github.com/apenella/ransidble/internal/handler/http/task",
-				"project_id": projectID,
-				"task_id":    taskID,
+				"component":       "CreateTaskAnsiblePlaybookHandler.Handle",
+				"package":         "github.com/apenella/ransidble/internal/handler/http/task",
+				"project_id":      projectID,
+				"project_version": projectVersion,
+				"task_id":         taskID,
 			})
 
 		return c.JSON(httpStatus, errorResponse)

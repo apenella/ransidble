@@ -21,14 +21,15 @@ func (m *TaskMapper) ToTaskResponse(task *entity.Task) *response.TaskResponse {
 	}
 
 	return &response.TaskResponse{
-		Command:      task.Command,
-		CompletedAt:  task.CompletedAt,
-		CreatedAt:    task.CreatedAt,
-		ErrorMessage: task.ErrorMessage,
-		ExecutedAt:   task.ExecutedAt,
-		ID:           task.ID,
-		Parameters:   task.Parameters,
-		ProjectID:    task.ProjectID,
-		Status:       task.Status,
+		Command:        task.Command,
+		CompletedAt:    task.CompletedAt,
+		CreatedAt:      task.CreatedAt,
+		ErrorMessage:   task.ErrorMessage,
+		ExecutedAt:     task.ExecutedAt,
+		ID:             task.ID,
+		Parameters:     task.Parameters,
+		ProjectID:      task.ProjectID,
+		ProjectVersion: task.ProjectVersion,
+		Status:         task.Status,
 	}
 }

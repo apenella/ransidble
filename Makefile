@@ -205,25 +205,25 @@ run-task-1: ## Make a request to create an ansible-playbook task
 	@echo
 	@echo " $(COLOR_BLUE)Making a request to the server$(COLOR_END)"
 	@echo
-	curl -i -s -H "Content-Type: application/json" -XPOST 0.0.0.0:8080/tasks/ansible-playbook/project-1 -d '{"playbooks": ["site.yml"], "inventory": "127.0.0.1,", "connection": "local"}'
+	curl -i -s -H "Content-Type: application/json" -XPOST 0.0.0.0:8080/tasks/ansible-playbook/project-1/versions/v0.1.0 -d '{"playbooks": ["site.yml"], "inventory": "127.0.0.1,", "connection": "local"}'
 
 run-task-2: ## Make a request to create an ansible-playbook task
 	@echo
 	@echo " $(COLOR_BLUE)Making a request to the server$(COLOR_END)"
 	@echo
-	curl -i -s -H "Content-Type: application/json" -XPOST 0.0.0.0:8080/tasks/ansible-playbook/project-2 -d '{"playbooks": ["site.yml"], "inventory": "127.0.0.1,", "connection": "local", "dependencies": {"collections": {"requirements_file": "requirements.yml", "force_with_deps": true}}}'
+	curl -i -s -H "Content-Type: application/json" -XPOST 0.0.0.0:8080/tasks/ansible-playbook/project-2/versions/v0.1.0 -d '{"playbooks": ["site.yml"], "inventory": "127.0.0.1,", "connection": "local", "dependencies": {"collections": {"requirements_file": "requirements.yml", "force_with_deps": true}}}'
 
 run-task-3: ## Make a request to create an ansible-playbook task
 	@echo
 	@echo " $(COLOR_BLUE)Making a request to the server$(COLOR_END)"
 	@echo
-	curl -i -s -H "Content-Type: application/json" -XPOST 0.0.0.0:8080/tasks/ansible-playbook/project-3 -d '{"playbooks": ["site.yml"], "inventory": "127.0.0.1,", "connection": "local"}'
+	curl -i -s -H "Content-Type: application/json" -XPOST 0.0.0.0:8080/tasks/ansible-playbook/project-3/versions/v0.1.0 -d '{"playbooks": ["site.yml"], "inventory": "127.0.0.1,", "connection": "local"}'
 
 run-task-4: ## Make a request to create an ansible-playbook task
 	@echo
 	@echo " $(COLOR_BLUE)Making a request to the server$(COLOR_END)"
 	@echo
-	curl -i -s -H "Content-Type: application/json" -XPOST 0.0.0.0:8080/tasks/ansible-playbook/project-4 -d '{"playbooks": ["site.yml"], "inventory": "127.0.0.1,", "connection": "local"}'
+	curl -i -s -H "Content-Type: application/json" -XPOST 0.0.0.0:8080/tasks/ansible-playbook/project-4/versions/v0.1.0 -d '{"playbooks": ["site.yml"], "inventory": "127.0.0.1,", "connection": "local"}'
 
 get-task: ## Get the task status
 	@echo

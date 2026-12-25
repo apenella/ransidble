@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/apenella/ransidble/internal/domain/core/entity"
+	domainerror "github.com/apenella/ransidble/internal/domain/core/error"
 	"github.com/apenella/ransidble/internal/domain/ports/repository"
 	"github.com/apenella/ransidble/internal/infrastructure/executor"
 	"github.com/apenella/ransidble/internal/infrastructure/logger"
@@ -294,14 +295,15 @@ func TestHandleTask(t *testing.T) {
 				logger.NewFakeLogger(),
 			),
 			task: &entity.Task{
-				ID:         "task-id",
-				Status:     "PENDING",
-				Parameters: &entity.AnsiblePlaybookParameters{},
-				Command:    "ansible-playbook",
-				ProjectID:  "project-id",
+				ID:             "task-id",
+				Status:         "PENDING",
+				Parameters:     &entity.AnsiblePlaybookParameters{},
+				Command:        "ansible-playbook",
+				ProjectID:      "project-id",
+				ProjectVersion: "v1.0.0",
 			},
 			arrange: func(t *testing.T, w *Worker) error {
-				// The arrange function is used to mock the workspace builder to return an error when preparing the workspace
+				// The arrange function is used to mock the workspace builder to return a workspace NotFound error when preparing the workspace
 
 				if w.workspaceBuilder == nil {
 					return fmt.Errorf("Workspace builder must not be nil")
@@ -312,18 +314,20 @@ func TestHandleTask(t *testing.T) {
 					return fmt.Errorf("Workspace builder must have expectations")
 				}
 
-				w.workspaceBuilder.(*repository.MockBuilder).Workspace.On("Prepare").Return(fmt.Errorf("error preparing workspace"))
+				w.workspaceBuilder.(*repository.MockBuilder).Workspace.On("Prepare").Return(domainerror.NewProjectNotFoundError(fmt.Errorf("error finding project project-id: error finding project")))
 
 				return nil
 			},
 			expectedTask: &entity.Task{
-				ID:         "task-id",
-				Status:     "FAILED",
-				Parameters: &entity.AnsiblePlaybookParameters{},
-				Command:    "ansible-playbook",
-				ProjectID:  "project-id",
+				ID:             "task-id",
+				Status:         "FAILED",
+				Parameters:     &entity.AnsiblePlaybookParameters{},
+				Command:        "ansible-playbook",
+				ProjectID:      "project-id",
+				ProjectVersion: "v1.0.0",
+				ErrorMessage:   "error preparing workspace: error preparing workspace: error finding project project-id: error finding project",
 			},
-			err: fmt.Errorf("%s: %s", ErrPreparingWorkspace, "error preparing workspace"),
+			err: fmt.Errorf("%s: %s", ErrPreparingWorkspace, "error finding project project-id: error finding project"),
 		},
 		{
 			desc: "Testing error handling a task when there is an error getting the working directory from the workspace",
@@ -599,6 +603,10 @@ func TestHandleTask(t *testing.T) {
 				test.worker.workspaceBuilder.(*repository.MockBuilder).Workspace.AssertExpectations(t)
 			}
 			assert.Equal(t, test.expectedTask.Status, test.task.Status, "Task must be the expected")
+			assert.Equal(t, test.expectedTask.ProjectVersion, test.task.ProjectVersion, "Task ProjectVersion must be retained")
+			if test.expectedTask.ErrorMessage != "" {
+				assert.Equal(t, test.expectedTask.ErrorMessage, test.task.ErrorMessage, "Task ErrorMessage must contain the workspace error")
+			}
 		})
 	}
 }

@@ -100,7 +100,7 @@ RANSIDBLE_SERVER_LOG_LEVEL=info RANSIDBLE_SERVER_WORKER_POOL_SIZE=3 RANSIDBLE_SE
 {"data":null,"level":"info","msg":"Starting worker 50498ab1-72b0-4b8f-a197-a83b527ec874","time":"2024-07-21T20:01:04+02:00"}
 {"data":null,"level":"info","msg":"Starting worker 7f05137a-7701-4e88-8aee-1b8fe65d2e80","time":"2024-07-21T20:01:04+02:00"}
 {"data":null,"level":"info","msg":"Executing task ecfc92dc-6323-40d6-9bf8-71c4d4d98640","time":"2024-07-21T20:01:19+02:00"}
-{"time":"2024-07-21T20:01:19.534469135+02:00","id":"","remote_ip":"127.0.0.1","host":"0.0.0.0:8080","method":"POST","uri":"/tasks/ansible-playbook/project-1","user_agent":"curl/7.81.0","status":202,"error":"","latency":518245,"latency_human":"518.245µs","bytes_in":77,"bytes_out":46}
+{"time":"2024-07-21T20:01:19.534469135+02:00","id":"","remote_ip":"127.0.0.1","host":"0.0.0.0:8080","method":"POST","uri":"/tasks/ansible-playbook/project-1/versions/v1.0.0","user_agent":"curl/7.81.0","status":202,"error":"","latency":518245,"latency_human":"518.245µs","bytes_in":77,"bytes_out":46}
 {"data":null,"level":"info","msg":"Setup project project-1 to /tmp/ransidble846872083/4838bac7-3efe-4a9d-837d-3e61924c5f35/project-1/ecfc92dc-6323-40d6-9bf8-71c4d4d98640","time":"2024-07-21T20:01:19+02:00"}
 [DEPRECATION WARNING]: ANSIBLE_COLLECTIONS_PATHS option, does not fit var
 naming standard, use the singular form ANSIBLE_COLLECTIONS_PATH instead. This
@@ -201,7 +201,7 @@ Content-Length: 0
 The following example demonstrates how to execute an Ansible playbook using the Ransidble server. Please refer to the [REST API Reference](#rest-api-reference) section for more information.
 
 ```bash
-curl -i -s -H "Content-Type: application/json" -X POST 0.0.0.0:8080/tasks/ansible-playbook/project-1 -d '{"playbooks": ["site.yml"], "inventory": "127.0.0.1,", "connection": "local"}'
+curl -i -s -H "Content-Type: application/json" -X POST 0.0.0.0:8080/tasks/ansible-playbook/project-1/versions/v1.0.0 -d '{"playbooks": ["site.yml"], "inventory": "127.0.0.1,", "connection": "local"}'
 
 HTTP/1.1 202 Accepted
 Location: /tasks/4589842e-d9b3-4914-8856-e813ff3f74bc
@@ -236,6 +236,7 @@ $ curl -s -GET 0.0.0.0:8080/tasks/4589842e-d9b3-4914-8856-e813ff3f74bc | jq
     "connection": "local"
   },
   "project_id": "project-1",
+  "project_version": "v1.0.0",
   "status": "SUCCESS"
 }
 ```

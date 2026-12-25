@@ -219,7 +219,8 @@ func TestPrepare(t *testing.T) {
 				unpackFactory: &repository.MockProjectSourceCodeUnpackFactory{},
 				repository:    &repository.MockProjectRepository{},
 				task: &entity.Task{
-					ProjectID: "project-id",
+					ProjectID:      "project-id",
+					ProjectVersion: "v1.0.0",
 				},
 				fs: repository.NewMockFilesystemer(),
 			},
@@ -227,7 +228,7 @@ func TestPrepare(t *testing.T) {
 				fmt.Errorf("%s %s: %w", ErrFindingProject, "project-id", errors.New("error finding project")),
 			),
 			arrangeFunc: func(t *testing.T, w *Workspace) {
-				w.repository.(*repository.MockProjectRepository).On("Find", "project-id").Return(nil, errors.New("error finding project"))
+				w.repository.(*repository.MockProjectRepository).On("FindVersion", "project-id", "v1.0.0").Return(nil, errors.New("error finding project"))
 			},
 		},
 		{
@@ -238,8 +239,9 @@ func TestPrepare(t *testing.T) {
 				unpackFactory: &repository.MockProjectSourceCodeUnpackFactory{},
 				repository:    &repository.MockProjectRepository{},
 				task: &entity.Task{
-					ProjectID: "project-id",
-					ID:        "task-id",
+					ProjectID:      "project-id",
+					ProjectVersion: "v1.0.0",
+					ID:             "task-id",
 				},
 				fs: repository.NewMockFilesystemer(),
 			},
@@ -254,7 +256,7 @@ func TestPrepare(t *testing.T) {
 					Reference: "project-id",
 					Storage:   "local",
 				}
-				w.repository.(*repository.MockProjectRepository).On("Find", "project-id").Return(project, nil)
+				w.repository.(*repository.MockProjectRepository).On("FindVersion", "project-id", "v1.0.0").Return(project, nil)
 				w.fs.(*repository.MockFilesystemer).On("TempDir", "", "ransidble").Return("", errors.New("error generating working directory path"))
 			},
 		},
@@ -266,8 +268,9 @@ func TestPrepare(t *testing.T) {
 				unpackFactory: &repository.MockProjectSourceCodeUnpackFactory{},
 				repository:    &repository.MockProjectRepository{},
 				task: &entity.Task{
-					ProjectID: "project-id",
-					ID:        "task-id",
+					ProjectID:      "project-id",
+					ProjectVersion: "v1.0.0",
+					ID:             "task-id",
 				},
 				fs: repository.NewMockFilesystemer(),
 			},
@@ -281,7 +284,7 @@ func TestPrepare(t *testing.T) {
 				}
 				workingDir := "/tmp"
 
-				w.repository.(*repository.MockProjectRepository).On("Find", "project-id").Return(project, nil)
+				w.repository.(*repository.MockProjectRepository).On("FindVersion", "project-id", "v1.0.0").Return(project, nil)
 				w.fs.(*repository.MockFilesystemer).On("TempDir", "", "ransidble").Return(workingDir, nil)
 				w.fs.(*repository.MockFilesystemer).On("Stat", filepath.Join(workingDir, w.task.ProjectID, w.task.ID)).Return(nil, nil)
 			},
@@ -294,8 +297,9 @@ func TestPrepare(t *testing.T) {
 				unpackFactory: &repository.MockProjectSourceCodeUnpackFactory{},
 				repository:    &repository.MockProjectRepository{},
 				task: &entity.Task{
-					ProjectID: "project-id",
-					ID:        "task-id",
+					ProjectID:      "project-id",
+					ProjectVersion: "v1.0.0",
+					ID:             "task-id",
 				},
 				fs: repository.NewMockFilesystemer(),
 			},
@@ -313,7 +317,7 @@ func TestPrepare(t *testing.T) {
 				w.fs.(*repository.MockFilesystemer).On("Stat", filepath.Join(workingDir, w.task.ProjectID, w.task.ID)).Return(nil, os.ErrNotExist)
 				w.fs.(*repository.MockFilesystemer).On("MkdirAll", filepath.Join(workingDir, w.task.ProjectID, w.task.ID), mock.Anything).Return(errors.New("error creating working directory"))
 
-				w.repository.(*repository.MockProjectRepository).On("Find", "project-id").Return(project, nil)
+				w.repository.(*repository.MockProjectRepository).On("FindVersion", "project-id", "v1.0.0").Return(project, nil)
 			},
 		},
 		{
@@ -324,8 +328,9 @@ func TestPrepare(t *testing.T) {
 				unpackFactory: &repository.MockProjectSourceCodeUnpackFactory{},
 				repository:    &repository.MockProjectRepository{},
 				task: &entity.Task{
-					ProjectID: "project-id",
-					ID:        "task-id",
+					ProjectID:      "project-id",
+					ProjectVersion: "v1.0.0",
+					ID:             "task-id",
 				},
 				fs: repository.NewMockFilesystemer(),
 			},
@@ -343,7 +348,7 @@ func TestPrepare(t *testing.T) {
 				w.fs.(*repository.MockFilesystemer).On("Stat", filepath.Join(workingDir, w.task.ProjectID, w.task.ID)).Return(nil, os.ErrNotExist)
 				w.fs.(*repository.MockFilesystemer).On("MkdirAll", filepath.Join(workingDir, w.task.ProjectID, w.task.ID), mock.Anything).Return(nil)
 
-				w.repository.(*repository.MockProjectRepository).On("Find", "project-id").Return(project, nil)
+				w.repository.(*repository.MockProjectRepository).On("FindVersion", "project-id", "v1.0.0").Return(project, nil)
 
 				w.fetchFactory.(*repository.MockProjectSourceCodeFetchFactory).On("Get", "local").Return(nil)
 			},
@@ -356,8 +361,9 @@ func TestPrepare(t *testing.T) {
 				unpackFactory: &repository.MockProjectSourceCodeUnpackFactory{},
 				repository:    &repository.MockProjectRepository{},
 				task: &entity.Task{
-					ProjectID: "project-id",
-					ID:        "task-id",
+					ProjectID:      "project-id",
+					ProjectVersion: "v1.0.0",
+					ID:             "task-id",
 				},
 				fs: repository.NewMockFilesystemer(),
 			},
@@ -375,7 +381,7 @@ func TestPrepare(t *testing.T) {
 				w.fs.(*repository.MockFilesystemer).On("Stat", filepath.Join(workingDir, w.task.ProjectID, w.task.ID)).Return(nil, os.ErrNotExist)
 				w.fs.(*repository.MockFilesystemer).On("MkdirAll", filepath.Join(workingDir, w.task.ProjectID, w.task.ID), mock.Anything).Return(nil)
 
-				w.repository.(*repository.MockProjectRepository).On("Find", "project-id").Return(project, nil)
+				w.repository.(*repository.MockProjectRepository).On("FindVersion", "project-id", "v1.0.0").Return(project, nil)
 
 				fetcher := &repository.MockProjectSourceCodeFetcher{}
 				fetcher.On("Fetch", project, filepath.Join(workingDir, w.task.ProjectID, w.task.ID)).Return(errors.New("error fetching project source code"))
@@ -391,8 +397,9 @@ func TestPrepare(t *testing.T) {
 				unpackFactory: &repository.MockProjectSourceCodeUnpackFactory{},
 				repository:    &repository.MockProjectRepository{},
 				task: &entity.Task{
-					ProjectID: "project-id",
-					ID:        "task-id",
+					ProjectID:      "project-id",
+					ProjectVersion: "v1.0.0",
+					ID:             "task-id",
 				},
 				fs: repository.NewMockFilesystemer(),
 			},
@@ -410,7 +417,7 @@ func TestPrepare(t *testing.T) {
 				w.fs.(*repository.MockFilesystemer).On("Stat", filepath.Join(workingDir, w.task.ProjectID, w.task.ID)).Return(nil, os.ErrNotExist)
 				w.fs.(*repository.MockFilesystemer).On("MkdirAll", filepath.Join(workingDir, w.task.ProjectID, w.task.ID), mock.Anything).Return(nil)
 
-				w.repository.(*repository.MockProjectRepository).On("Find", "project-id").Return(project, nil)
+				w.repository.(*repository.MockProjectRepository).On("FindVersion", "project-id", "v1.0.0").Return(project, nil)
 
 				fetcher := &repository.MockProjectSourceCodeFetcher{}
 				fetcher.On("Fetch", project, filepath.Join(workingDir, w.task.ProjectID, w.task.ID)).Return(nil)
@@ -428,8 +435,9 @@ func TestPrepare(t *testing.T) {
 				unpackFactory: &repository.MockProjectSourceCodeUnpackFactory{},
 				repository:    &repository.MockProjectRepository{},
 				task: &entity.Task{
-					ProjectID: "project-id",
-					ID:        "task-id",
+					ProjectID:      "project-id",
+					ProjectVersion: "v1.0.0",
+					ID:             "task-id",
 				},
 				fs: repository.NewMockFilesystemer(),
 			},
@@ -447,7 +455,7 @@ func TestPrepare(t *testing.T) {
 				w.fs.(*repository.MockFilesystemer).On("Stat", filepath.Join(workingDir, w.task.ProjectID, w.task.ID)).Return(nil, os.ErrNotExist)
 				w.fs.(*repository.MockFilesystemer).On("MkdirAll", filepath.Join(workingDir, w.task.ProjectID, w.task.ID), mock.Anything).Return(nil)
 
-				w.repository.(*repository.MockProjectRepository).On("Find", "project-id").Return(project, nil)
+				w.repository.(*repository.MockProjectRepository).On("FindVersion", "project-id", "v1.0.0").Return(project, nil)
 
 				fetcher := &repository.MockProjectSourceCodeFetcher{}
 				fetcher.On("Fetch", project, filepath.Join(workingDir, w.task.ProjectID, w.task.ID)).Return(nil)
@@ -468,8 +476,9 @@ func TestPrepare(t *testing.T) {
 				unpackFactory: &repository.MockProjectSourceCodeUnpackFactory{},
 				repository:    &repository.MockProjectRepository{},
 				task: &entity.Task{
-					ID:        "task-id",
-					ProjectID: "project-id",
+					ID:             "task-id",
+					ProjectID:      "project-id",
+					ProjectVersion: "v1.0.0",
 				},
 				fs: repository.NewMockFilesystemer(),
 			},
@@ -482,8 +491,9 @@ func TestPrepare(t *testing.T) {
 					Storage:   "local",
 				}
 				task := &entity.Task{
-					ID:        "task-id",
-					ProjectID: "project-id",
+					ID:             "task-id",
+					ProjectID:      "project-id",
+					ProjectVersion: "v1.0.0",
 				}
 
 				workingDir := "/tmp"
@@ -492,7 +502,7 @@ func TestPrepare(t *testing.T) {
 				w.fs.(*repository.MockFilesystemer).On("Stat", filepath.Join(workingDir, task.ProjectID, task.ID)).Return(nil, os.ErrNotExist)
 				w.fs.(*repository.MockFilesystemer).On("MkdirAll", filepath.Join(workingDir, task.ProjectID, task.ID), mock.Anything).Return(nil)
 
-				w.repository.(*repository.MockProjectRepository).On("Find", "project-id").Return(project, nil)
+				w.repository.(*repository.MockProjectRepository).On("FindVersion", "project-id", "v1.0.0").Return(project, nil)
 
 				fetcher := &repository.MockProjectSourceCodeFetcher{}
 				fetcher.On("Fetch", project, filepath.Join(workingDir, task.ProjectID, task.ID)).Return(nil)
@@ -520,6 +530,57 @@ func TestPrepare(t *testing.T) {
 			assert.Equal(t, test.err, err)
 		})
 	}
+}
+
+// TestPrepareEmptyProjectVersion ensures FindVersion is not called with an empty version (latest fallback unreachable)
+func TestPrepareEmptyProjectVersion(t *testing.T) {
+	// Arrange
+	repo := &repository.MockProjectRepository{}
+	w := &Workspace{
+		logger:        logger.NewFakeLogger(),
+		fetchFactory:  &repository.MockProjectSourceCodeFetchFactory{},
+		unpackFactory: &repository.MockProjectSourceCodeUnpackFactory{},
+		repository:    repo,
+		task: &entity.Task{
+			ProjectID: "project-id",
+		},
+		fs: repository.NewMockFilesystemer(),
+	}
+
+	// Act
+	err := w.Prepare()
+
+	// Assert
+	assert.Equal(t, domainerror.NewProjectVersionNotProvidedError(domainerror.ErrProjectVersionNotProvided), err)
+	repo.AssertNotCalled(t, "FindVersion", mock.Anything, mock.Anything)
+	repo.AssertNotCalled(t, "Find", mock.Anything)
+}
+
+// TestPrepareProjectVersionNotRevalidated ensures a "..evil" version reaches FindVersion and yields the typed NotFound wrap
+func TestPrepareProjectVersionNotRevalidated(t *testing.T) {
+	// Arrange
+	repo := &repository.MockProjectRepository{}
+	repo.On("FindVersion", "project-id", "..evil").Return(nil, errors.New("error finding project"))
+	w := &Workspace{
+		logger:        logger.NewFakeLogger(),
+		fetchFactory:  &repository.MockProjectSourceCodeFetchFactory{},
+		unpackFactory: &repository.MockProjectSourceCodeUnpackFactory{},
+		repository:    repo,
+		task: &entity.Task{
+			ProjectID:      "project-id",
+			ProjectVersion: "..evil",
+		},
+		fs: repository.NewMockFilesystemer(),
+	}
+
+	// Act
+	err := w.Prepare()
+
+	// Assert
+	expected := domainerror.NewProjectNotFoundError(fmt.Errorf("%s %s: %w", ErrFindingProject, "project-id", errors.New("error finding project")))
+	assert.Equal(t, expected, err)
+	assert.Equal(t, "..evil", w.task.ProjectVersion)
+	repo.AssertCalled(t, "FindVersion", "project-id", "..evil")
 }
 
 func TestCleanup(t *testing.T) {
