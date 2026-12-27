@@ -14,6 +14,10 @@ Related specs (indexed here and in `AGENTS.md` → Context sources):
   storage-level contract for persisted projects/versions.
 - [`docs/specs/task-management-and-execution.md`](specs/task-management-and-execution.md)
   — task lifecycle/execution contract (current behaviour vs planned).
+- [`docs/specs/workspace.md`](specs/workspace.md)
+  — per-task workspace contract (pinned resolve, materialise, hand-off, cleanup).
+- [`docs/specs/executor.md`](specs/executor.md)
+  — dispatcher/worker and Ansible runner contract.
 
 ## Overview
 
@@ -172,8 +176,13 @@ here.
 
 ## ProjectRepository Port
 
-`Find` (latest), `FindV2` (all versions), `FindVersion(id, version)`,
-`FindAll`, `Delete(id)` (whole record-set), `Store(id, version, project)`,
+`Find` (literal version labelled `latest`), `FindV2` (all versions),
+`FindVersion(id, version)`,
+`FindLatestUploadedVersion(id)` (most recently uploaded: max record
+`created_at`, tie-break lexicographically greatest version label; computed
+on read and distinct from `Find`, which returns the version literally
+labelled `latest`), `FindAll`, `Delete(id)` (whole record-set),
+`Store(id, version, project)`,
 `SafeStore(id, version, project)` (per-version uniqueness; explicit
 version authoritative and synced onto `project.Version`; empty version
 defaults to `latest`).

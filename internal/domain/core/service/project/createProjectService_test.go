@@ -583,6 +583,21 @@ func TestCreateProjectService_Create(t *testing.T) {
 					},
 					fileReader,
 				).Return(fmt.Errorf("storing project fails"))
+				service.repository.(*repository.MockProjectRepository).On(
+					"DeleteVersion",
+					"project-id",
+					"latest",
+				).Return(nil)
+				projectSourceCodeStorer.On(
+					"Delete",
+					&entity.Project{
+						Format:    "targz",
+						Name:      "project-id",
+						Reference: "project-id-latest.tar.gz",
+						Storage:   "local",
+						Version:   "latest",
+					},
+				).Return(nil)
 			},
 		},
 	}
@@ -607,6 +622,71 @@ func TestCreateProjectService_Create(t *testing.T) {
 					assert.True(t, test.assertFunc(t, test.service))
 				}
 			}
+		})
+	}
+}
+
+// TestCreateProjectService_StoreFailureCompensation ensures that when the
+// source-store fails after SafeStore claimed the version record, the
+// claimed record and any partial source are compensated (best-effort)
+// while the original ErrStoringProject error is preserved byte-identical.
+func TestCreateProjectService_StoreFailureCompensation(t *testing.T) {
+	project := &entity.Project{
+		Format:    "targz",
+		Name:      "project-id",
+		Reference: "project-id-latest.tar.gz",
+		Storage:   "local",
+		Version:   "latest",
+	}
+
+	tests := []struct {
+		desc            string
+		deleteVersionErr error
+		storerDeleteErr  error
+	}{
+		{
+			desc:             "Testing compensation succeeds after a source-store failure",
+			deleteVersionErr: nil,
+			storerDeleteErr:  nil,
+		},
+		{
+			desc:             "Testing compensation preserves the original error when DeleteVersion fails and Delete is still attempted",
+			deleteVersionErr: fmt.Errorf("delete version fails"),
+			storerDeleteErr:  nil,
+		},
+		{
+			desc:             "Testing compensation preserves the original error when the source Delete fails",
+			deleteVersionErr: nil,
+			storerDeleteErr:  fmt.Errorf("delete source fails"),
+		},
+	}
+
+	for _, test := range tests {
+		t.Run(test.desc, func(t *testing.T) {
+			t.Parallel()
+
+			// Arrange
+			repo := repository.NewMockProjectRepository()
+			storer := repository.NewMockProjectSourceCodeStorer()
+			storageFactory := repository.NewMockProjectSourceCodeStorageFactory()
+			fileReader := io.NopCloser(strings.NewReader("content for testing"))
+			service := NewCreateProjectService(repo, storageFactory, logger.NewFakeLogger())
+
+			repo.On("FindVersion", "project-id", "latest").Return(nil, fmt.Errorf("wrapped: %w", domainerror.ErrProjectNotFound))
+			storageFactory.On("Get", "local").Return(storer)
+			repo.On("SafeStore", "project-id", "latest", project).Return(nil)
+			storer.On("Store", project, fileReader).Return(fmt.Errorf("storing project fails"))
+			repo.On("DeleteVersion", "project-id", "latest").Return(test.deleteVersionErr)
+			storer.On("Delete", project).Return(test.storerDeleteErr)
+
+			// Act
+			err := service.Create("targz", "local", "project-id", "latest", fileReader)
+
+			// Assert
+			assert.Equal(t, fmt.Errorf("%s: %s", ErrStoringProject, "storing project fails"), err)
+			repo.AssertExpectations(t)
+			storer.AssertExpectations(t)
+			storageFactory.AssertExpectations(t)
 		})
 	}
 }

@@ -1,0 +1,40 @@
+{
+    "hash": "d03aab1ed2f45182a2c97b1d8b643f66ad9b3dff4b8ad588d34bc5d030972387",
+    "created_at": "2023-01-01T12:00:00Z",
+    "updated_at": "2023-03-02T12:00:00Z",
+    "records": {
+        "1.0.0": {
+            "hash": "cfdae311c3e5fdecd427afd23791582bb1ee7c4065fa0fb8f0555c1d4ea4e4db",
+            "created_at": "2023-01-01T12:00:00Z",
+            "updated_at": "2023-01-01T12:00:00Z",
+            "data": {
+                "format": "plain",
+                "name": "project-1",
+                "reference": "test/projects/project-1",
+                "storage": "local"
+            }
+        },
+        "2.0.0": {
+            "hash": "cfdae311c3e5fdecd427afd23791582bb1ee7c4065fa0fb8f0555c1d4ea4e4db",
+            "created_at": "2023-02-01T12:00:00Z",
+            "updated_at": "2023-02-01T12:00:00Z",
+            "data": {
+                "format": "plain",
+                "name": "project-1",
+                "reference": "test/projects/project-1",
+                "storage": "local"
+            }
+        },
+        "1.5.0": {
+            "hash": "cfdae311c3e5fdecd427afd23791582bb1ee7c4065fa0fb8f0555c1d4ea4e4db",
+            "created_at": "2023-03-01T12:00:00Z",
+            "updated_at": "2023-03-01T12:00:00Z",
+            "data": {
+                "format": "plain",
+                "name": "project-1",
+                "reference": "test/projects/project-1",
+                "storage": "local"
+            }
+        }
+    }
+}

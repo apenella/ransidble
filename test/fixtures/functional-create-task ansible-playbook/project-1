@@ -1,1 +1,43 @@
-{"hash":"b9cca872f086139a47b2824d7eabab054f6ad1caf6cbf8adf1ad669febc5534d","created_at":"2026-12-22T08:24:13.384671954+01:00","updated_at":"2026-12-22T08:24:13.384677038+01:00","records":{"v1.0.0":{"hash":"5129975876fbefa6115230563a56fd478d4e1d130e9c391ba36709fe1c5803d8","created_at":"2026-12-22T08:24:13.384674817+01:00","updated_at":"2026-12-22T08:24:13.384674817+01:00","data":{"format":"targz","name":"project-1","reference":"project-1.tar.gz","storage":"local","version":"v1.0.0"}}}}
+{
+    "hash": "a2b291e30fbdce335a951d7dfe9b4f3bd60411271cf86f81d02f6c84918ed308",
+    "created_at": "2026-12-22T08:24:13.384671954+01:00",
+    "updated_at": "2026-12-22T08:24:13.384677038+01:00",
+    "records": {
+        "v1.0.0": {
+            "hash": "5129975876fbefa6115230563a56fd478d4e1d130e9c391ba36709fe1c5803d8",
+            "created_at": "2023-01-01T12:00:00Z",
+            "updated_at": "2023-01-01T12:00:00Z",
+            "data": {
+                "format": "targz",
+                "name": "project-1",
+                "reference": "project-1.tar.gz",
+                "storage": "local",
+                "version": "v1.0.0"
+            }
+        },
+        "2.0.0": {
+            "hash": "9e3b4a8b59d9765299cff7664785c08281ae522824680ecc9e5c5de4284725fd",
+            "created_at": "2023-02-01T12:00:00Z",
+            "updated_at": "2023-02-01T12:00:00Z",
+            "data": {
+                "format": "targz",
+                "name": "project-1",
+                "reference": "project-1.tar.gz",
+                "storage": "local",
+                "version": "2.0.0"
+            }
+        },
+        "1.5.0": {
+            "hash": "d86b53cfedc2a6958277a1185b849fabec7d690e7f253cbcce44efb4dbc0f6d2",
+            "created_at": "2023-03-01T12:00:00Z",
+            "updated_at": "2023-03-01T12:00:00Z",
+            "data": {
+                "format": "targz",
+                "name": "project-1",
+                "reference": "project-1.tar.gz",
+                "storage": "local",
+                "version": "1.5.0"
+            }
+        }
+    }
+}

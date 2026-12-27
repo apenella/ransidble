@@ -39,6 +39,8 @@ func TestRun(t *testing.T) {
 		task              *entity.Task
 		arrangeFunc       func(*testing.T, *CreateTaskAnsiblePlaybookService)
 		assertFindVersion bool
+		assertFindLatestUploadedVersion bool
+		assertNoStoreOrExecute          bool
 	}{
 		{
 			desc: "Testing error running a task on the CreateTaskAnsiblePlaybookService having a nil executor",
@@ -196,8 +198,8 @@ func TestRun(t *testing.T) {
 			},
 		},
 		{
-			desc: "Testing error running a task having an empty project version",
-			err:  domainerror.NewProjectVersionNotProvidedError(domainerror.ErrProjectVersionNotProvided),
+			desc: "Testing error running a task having an empty project version and the latest-uploaded lookup returns a not-found error",
+			err:  domainerror.NewProjectNotFoundError(ErrFindingProject),
 			service: NewCreateTaskAnsiblePlaybookService(
 				repository.NewMockTaskExecutor(),
 				repository.NewMockTaskRepository(),
@@ -207,7 +209,47 @@ func TestRun(t *testing.T) {
 			task: &entity.Task{
 				ProjectID: "project-id",
 			},
-			arrangeFunc: nil,
+			arrangeFunc: func(t *testing.T, service *CreateTaskAnsiblePlaybookService) {
+				service.projectRepository.(*repository.MockProjectRepository).On("FindLatestUploadedVersion", "project-id").Return(nil, fmt.Errorf("wrapped: %w", domainerror.ErrProjectNotFound))
+			},
+			assertFindLatestUploadedVersion: true,
+			assertNoStoreOrExecute:          true,
+		},
+		{
+			desc: "Testing error running a task having an empty project version and the latest-uploaded lookup returns nil without error",
+			err:  domainerror.NewProjectNotFoundError(ErrFindingProject),
+			service: NewCreateTaskAnsiblePlaybookService(
+				repository.NewMockTaskExecutor(),
+				repository.NewMockTaskRepository(),
+				repository.NewMockProjectRepository(),
+				logger.NewFakeLogger(),
+			),
+			task: &entity.Task{
+				ProjectID: "project-id",
+			},
+			arrangeFunc: func(t *testing.T, service *CreateTaskAnsiblePlaybookService) {
+				service.projectRepository.(*repository.MockProjectRepository).On("FindLatestUploadedVersion", "project-id").Return(nil, nil)
+			},
+			assertFindLatestUploadedVersion: true,
+			assertNoStoreOrExecute:          true,
+		},
+		{
+			desc: "Testing error running a task having an empty project version and the latest-uploaded lookup returns an empty version",
+			err:  domainerror.NewProjectNotFoundError(ErrFindingProject),
+			service: NewCreateTaskAnsiblePlaybookService(
+				repository.NewMockTaskExecutor(),
+				repository.NewMockTaskRepository(),
+				repository.NewMockProjectRepository(),
+				logger.NewFakeLogger(),
+			),
+			task: &entity.Task{
+				ProjectID: "project-id",
+			},
+			arrangeFunc: func(t *testing.T, service *CreateTaskAnsiblePlaybookService) {
+				service.projectRepository.(*repository.MockProjectRepository).On("FindLatestUploadedVersion", "project-id").Return(&entity.Project{Name: "project-id"}, nil)
+			},
+			assertFindLatestUploadedVersion: true,
+			assertNoStoreOrExecute:          true,
 		},
 		{
 			desc: "Testing error running a task having an invalid project version ..evil",
@@ -282,6 +324,57 @@ func TestRun(t *testing.T) {
 			},
 			assertFindVersion: true,
 		},
+		{
+			desc: "Testing success running a task having an empty project version resolving to the latest uploaded version pinned before store and execute",
+			err:  errors.New(""),
+			service: NewCreateTaskAnsiblePlaybookService(
+				repository.NewMockTaskExecutor(),
+				repository.NewMockTaskRepository(),
+				repository.NewMockProjectRepository(),
+				logger.NewFakeLogger(),
+			),
+			task: &entity.Task{
+				ID:             "task-id",
+				Status:         "PENDING",
+				Parameters:     &entity.AnsiblePlaybookParameters{},
+				Command:        "ansible-playbook",
+				ProjectID:      "project-id",
+				ProjectVersion: "",
+			},
+			arrangeFunc: func(t *testing.T, service *CreateTaskAnsiblePlaybookService) {
+				service.projectRepository.(*repository.MockProjectRepository).On("FindLatestUploadedVersion", "project-id").Return(&entity.Project{
+					Name:      "project-id",
+					Reference: "project-id",
+					Format:    "plain",
+					Storage:   "local",
+					Version:   "1.5.0",
+				}, nil)
+				service.projectRepository.(*repository.MockProjectRepository).On("FindVersion", "project-id", "1.5.0").Return(&entity.Project{
+					Name:      "project-id",
+					Reference: "project-id",
+					Format:    "plain",
+					Storage:   "local",
+					Version:   "1.5.0",
+				}, nil)
+				service.taskRepository.(*repository.MockTaskRepository).On("SafeStore", "task-id", &entity.Task{
+					ID:             "task-id",
+					Status:         "PENDING",
+					Parameters:     &entity.AnsiblePlaybookParameters{},
+					Command:        "ansible-playbook",
+					ProjectID:      "project-id",
+					ProjectVersion: "1.5.0",
+				}).Return(nil)
+				service.executor.(*repository.MockTaskExecutor).On("Execute", &entity.Task{
+					ID:             "task-id",
+					Status:         "PENDING",
+					Parameters:     &entity.AnsiblePlaybookParameters{},
+					Command:        "ansible-playbook",
+					ProjectID:      "project-id",
+					ProjectVersion: "1.5.0",
+				}).Return(nil)
+			},
+			assertFindLatestUploadedVersion: true,
+		},
 	}
 
 	for _, test := range tests {
@@ -299,8 +392,21 @@ func TestRun(t *testing.T) {
 			}
 			if mockRepo, ok := test.service.projectRepository.(*repository.MockProjectRepository); ok && mockRepo != nil {
 				mockRepo.AssertNotCalled(t, "Find", mock.Anything)
+				if test.assertFindLatestUploadedVersion {
+					mockRepo.AssertCalled(t, "FindLatestUploadedVersion", "project-id")
+				} else {
+					mockRepo.AssertNotCalled(t, "FindLatestUploadedVersion", mock.Anything)
+				}
 				if test.assertFindVersion {
 					mockRepo.AssertCalled(t, "FindVersion", "project-id", "v1.0.0")
+				}
+			}
+			if test.assertNoStoreOrExecute {
+				if taskRepo, ok := test.service.taskRepository.(*repository.MockTaskRepository); ok && taskRepo != nil {
+					taskRepo.AssertNotCalled(t, "SafeStore", mock.Anything, mock.Anything)
+				}
+				if exec, ok := test.service.executor.(*repository.MockTaskExecutor); ok && exec != nil {
+					exec.AssertNotCalled(t, "Execute", mock.Anything)
 				}
 			}
 		})

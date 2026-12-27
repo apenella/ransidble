@@ -37,6 +37,7 @@ func (s *CreateProjectService) Create(format string, storage string, projectID s
 	var extension string
 	var effectiveVersion string
 	var findProject *entity.Project
+	var deleteErr error
 
 	if format == "" {
 		s.logger.Error(ErrProjectFormatNotProvided, map[string]interface{}{
@@ -235,6 +236,36 @@ func (s *CreateProjectService) Create(format string, storage string, projectID s
 			"reference":       reference,
 			"storage":         storage,
 		})
+		// Compensate for the record claimed by SafeStore above: a failed
+		// upload must never become visible (e.g. as the latest-uploaded
+		// version). DeleteVersion first so discoverability is removed
+		// immediately, then remove any partial source. Compensation is
+		// best-effort: failures are logged and the original error is
+		// returned unchanged.
+		deleteErr = s.repository.DeleteVersion(projectID, effectiveVersion)
+		if deleteErr != nil {
+			s.logger.Error(fmt.Sprintf("%s: %s", ErrStoringProject, deleteErr.Error()), map[string]interface{}{
+				"component":       "CreateProjectService.Create",
+				"format":          format,
+				"package":         "github.com/apenella/ransidble/internal/domain/core/service/project",
+				"project_id":      projectID,
+				"project_version": effectiveVersion,
+				"reference":       reference,
+				"storage":         storage,
+			})
+		}
+		deleteErr = storer.Delete(project)
+		if deleteErr != nil {
+			s.logger.Error(fmt.Sprintf("%s: %s", ErrStoringProject, deleteErr.Error()), map[string]interface{}{
+				"component":       "CreateProjectService.Create",
+				"format":          format,
+				"package":         "github.com/apenella/ransidble/internal/domain/core/service/project",
+				"project_id":      projectID,
+				"project_version": effectiveVersion,
+				"reference":       reference,
+				"storage":         storage,
+			})
+		}
 		return fmt.Errorf("%s: %s", ErrStoringProject, err.Error())
 
 	}

@@ -72,24 +72,14 @@ func (h *CreateTaskAnsiblePlaybookHandler) Handle(c echo.Context) error {
 		return c.JSON(http.StatusBadRequest, errorResponse)
 	}
 
+	// An empty version means the unversioned route: the service resolves
+	// the latest uploaded version and pins it on the task. Only an
+	// explicitly provided version is validated here.
 	projectVersion := c.Param("version")
-	if projectVersion == "" {
-		errorResponse = &response.TaskErrorResponse{
-			Error:  domainerror.ErrProjectVersionNotProvided.Error(),
-			Status: http.StatusBadRequest,
-		}
-		h.logger.Error(
-			domainerror.ErrProjectVersionNotProvided.Error(),
-			map[string]interface{}{
-				"component":       "CreateTaskAnsiblePlaybookHandler.Handle",
-				"package":         "github.com/apenella/ransidble/internal/handler/http/task",
-				"project_id":      projectID,
-				"project_version": projectVersion,
-			})
-		return c.JSON(http.StatusBadRequest, errorResponse)
-	}
 
-	err = entity.ValidateProjectVersion(projectVersion)
+	if projectVersion != "" {
+		err = entity.ValidateProjectVersion(projectVersion)
+	}
 	if err != nil {
 		errorMsg = fmt.Sprintf("%s: %s", ErrInvalidRequestPayload, err.Error())
 		errorResponse = &response.TaskErrorResponse{

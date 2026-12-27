@@ -17,7 +17,10 @@ type ProjectRepositoryFactory interface {
 // (see entity.FallbackVersion). Find returns the fallback ("latest")
 // version for backwards compatibility, FindV2 returns every stored
 // version, and FindVersion returns one specific version (the fallback
-// version when version is empty). Store writes (creating or overwriting)
+// version when version is empty). FindLatestUploadedVersion is distinct:
+// it returns the most recently stored version (maximum record
+// CreatedAt, tie-broken by the lexicographically greatest label), not
+// the version literally labelled "latest". Store writes (creating or overwriting)
 // a version, SafeStore writes only if that (id, version) does not exist
 // yet. Delete removes the whole record-set for a project id, while
 // DeleteVersion removes only one version from it. The explicit version
@@ -27,6 +30,11 @@ type ProjectRepository interface {
 	Find(id string) (*entity.Project, error)
 	FindV2(id string) ([]*entity.Project, error)
 	FindVersion(id, version string) (*entity.Project, error)
+	// FindLatestUploadedVersion returns the most recently stored version of a
+	// project: the version whose record has the maximum CreatedAt, tie-broken
+	// by the lexicographically greatest version label. It is NOT the version
+	// literally labelled "latest" (that is Find / FindVersion(id, "latest")).
+	FindLatestUploadedVersion(id string) (*entity.Project, error)
 	FindAll() ([]*entity.Project, error)
 	Delete(id string) error
 	DeleteVersion(id, version string) error

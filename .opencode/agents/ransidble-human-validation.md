@@ -64,8 +64,8 @@ ask for approval; that is expected.
 7. GET versions list
 8. GET version v1.0.0 metadata
 9. GET unknown version not found
-10. POST unversioned task creation rejected (404)
-11. POST versioned task v1.0.0 -> 202 + Location
+10. Upload v0.9.0 last (out of order), POST unversioned task creation -> 202 + Location, GET /tasks/{id} project_version == v0.9.0 (last uploaded); unknown project unversioned -> 404 TaskErrorResponse; v0.9.0 cleaned up
+11. POST versioned task v1.0.0 -> 202 + Location /tasks/{id}, empty body
 12. Poll task to SUCCESS with pinned project_version
 13. DELETE version v1.1.0, then gone
 14. DELETE project, then gone

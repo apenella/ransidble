@@ -1,0 +1,27 @@
+{
+    "hash": "d9d9cce7651652b7a6606dab22e4549107e42f07e9c88689af6173c88b6c4c38",
+    "created_at": "2023-01-01T12:00:00Z",
+    "updated_at": "2023-03-02T12:00:00Z",
+    "records": {
+        "9.9.9": {
+            "hash": "cfdae311c3e5fdecd427afd23791582bb1ee7c4065fa0fb8f0555c1d4ea4e4db",
+            "data": {
+                "format": "plain",
+                "name": "project-1",
+                "reference": "test/projects/project-1",
+                "storage": "local"
+            }
+        },
+        "1.0.0": {
+            "hash": "cfdae311c3e5fdecd427afd23791582bb1ee7c4065fa0fb8f0555c1d4ea4e4db",
+            "created_at": "2023-01-01T12:00:00Z",
+            "updated_at": "2023-01-01T12:00:00Z",
+            "data": {
+                "format": "plain",
+                "name": "project-1",
+                "reference": "test/projects/project-1",
+                "storage": "local"
+            }
+        }
+    }
+}

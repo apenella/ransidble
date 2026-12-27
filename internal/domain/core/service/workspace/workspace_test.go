@@ -556,6 +556,57 @@ func TestPrepareEmptyProjectVersion(t *testing.T) {
 	repo.AssertNotCalled(t, "Find", mock.Anything)
 }
 
+// TestPreparePinnedVersionFetchesExactlyPinnedVersion ensures a pinned task version is fetched as-is, without consulting the latest-uploaded lookup.
+func TestPreparePinnedVersionFetchesExactlyPinnedVersion(t *testing.T) {
+	// Arrange
+	repo := &repository.MockProjectRepository{}
+	project := &entity.Project{
+		Format:    "plain",
+		Name:      "project-id",
+		Reference: "project-id",
+		Storage:   "local",
+		Version:   "v2",
+	}
+	task := &entity.Task{
+		ID:             "task-id",
+		ProjectID:      "project-id",
+		ProjectVersion: "v2",
+	}
+	workingDir := "/tmp"
+	fs := repository.NewMockFilesystemer()
+	fs.On("TempDir", "", "ransidble").Return(workingDir, nil)
+	fs.On("Stat", filepath.Join(workingDir, task.ProjectID, task.ID)).Return(nil, os.ErrNotExist)
+	fs.On("MkdirAll", filepath.Join(workingDir, task.ProjectID, task.ID), mock.Anything).Return(nil)
+	repo.On("FindVersion", "project-id", "v2").Return(project, nil)
+
+	fetcher := &repository.MockProjectSourceCodeFetcher{}
+	fetcher.On("Fetch", project, filepath.Join(workingDir, task.ProjectID, task.ID)).Return(nil)
+	fetchFactory := &repository.MockProjectSourceCodeFetchFactory{}
+	fetchFactory.On("Get", "local").Return(fetcher)
+
+	unpacker := &repository.MockProjectSourceCodeUnpacker{}
+	unpacker.On("Unpack", project, filepath.Join(workingDir, task.ProjectID, task.ID)).Return(nil)
+	unpackFactory := &repository.MockProjectSourceCodeUnpackFactory{}
+	unpackFactory.On("Get", "plain").Return(unpacker)
+
+	w := &Workspace{
+		logger:        logger.NewFakeLogger(),
+		fetchFactory:  fetchFactory,
+		unpackFactory: unpackFactory,
+		repository:    repo,
+		task:          task,
+		fs:            fs,
+	}
+
+	// Act
+	err := w.Prepare()
+
+	// Assert
+	assert.NoError(t, err)
+	repo.AssertCalled(t, "FindVersion", "project-id", "v2")
+	repo.AssertNotCalled(t, "FindLatestUploadedVersion", mock.Anything)
+}
+
 // TestPrepareProjectVersionNotRevalidated ensures a "..evil" version reaches FindVersion and yields the typed NotFound wrap
 func TestPrepareProjectVersionNotRevalidated(t *testing.T) {
 	// Arrange

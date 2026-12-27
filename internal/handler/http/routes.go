@@ -23,6 +23,12 @@ const (
 	TaskBasePath = "/tasks"
 	// CreateTaskAnsiblePlaybookPath is the endpoint to create a new Ansible playbook task
 	CreateTaskAnsiblePlaybookPath = "/tasks/ansible-playbook/:project_id/versions/:version"
+	// CreateTaskAnsiblePlaybookWithoutVersionPath is the endpoint to create a new Ansible playbook task on the latest uploaded project version
+	CreateTaskAnsiblePlaybookWithoutVersionPath = "/tasks/ansible-playbook/:project_id"
+	// CreateTaskAnsiblePlaybookEmptyVersionPath is the (undefined) endpoint with an empty version segment, kept answering 404
+	CreateTaskAnsiblePlaybookEmptyVersionPath = "/tasks/ansible-playbook/:project_id/versions/"
+	// CreateTaskAnsiblePlaybookEmptyVersionNoTrailingSlashPath is the (undefined) endpoint with an empty version segment and no trailing slash, kept answering 404
+	CreateTaskAnsiblePlaybookEmptyVersionNoTrailingSlashPath = "/tasks/ansible-playbook/:project_id/versions"
 	// GetTaskPath is the endpoint to get a task by ID
 	GetTaskPath = "/tasks/:id"
 	// GetTasksPath is the endpoint to list all tasks

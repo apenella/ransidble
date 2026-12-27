@@ -17,7 +17,7 @@
 #   7  GET versions -> ["v1.0.0","v1.1.0"]
 #   8  GET version v1.0.0 -> 200 with its metadata object
 #   9  GET unknown version v9.9.9 -> 404
-#   10 POST unversioned task creation -> 404
+#   10 upload v0.9.0 last (out of order), POST unversioned task creation -> 202 + Location, GET /tasks/{id} project_version == v0.9.0 (last uploaded, not lexicographic max); unknown project unversioned -> 404 TaskErrorResponse; v0.9.0 cleaned up
 #   11 POST versioned task v1.0.0 -> 202 + Location /tasks/{id}, empty body
 #   12 poll GET /tasks/{id} -> SUCCESS with pinned project_version v1.0.0
 #   13 DELETE version v1.1.0 -> 204, then GET it -> 404, list -> ["v1.0.0"]
@@ -616,9 +616,52 @@ step_9() {
 
 step_10() {
     local ok
+    local location
+    local task_id
     ok=0
+    # Upload v0.9.0 AFTER v1.0.0/v1.1.0 (steps 2/3): it is lexicographically
+    # smallest but most recently uploaded, so an unversioned task must pin
+    # v0.9.0 -- proving resolution by upload time, not by label ordering
+    # and not via the literal "latest" label.
+    # NOTE: failed-upload exclusion (a failed upload must not become the
+    # latest uploaded version) is not exercised here; this script performs
+    # no fault injection and makes no E2E claim about it.
+    http_request POST "/projects/project-1/versions/v0.9.0" -F "metadata=${METADATA};type=application/json" -F "file=@${FIXTURE}"
+    assert_status "201" || ok=1
+    assert_header "Location" "/projects/project-1/versions/v0.9.0" || ok=1
+    # Unversioned task creation resolves the latest uploaded version and
+    # pins it on the task: 202 Accepted + Location /tasks/{id}, empty body.
     http_request POST "/tasks/ansible-playbook/project-1" -H "Content-Type: application/json" -d '{"playbooks":["site.yml"],"inventory":"127.0.0.1,","connection":"local"}'
+    assert_status "202" || ok=1
+    assert_body_exact "" || ok=1
+    assert_header_prefix "Location" "/tasks/" || ok=1
+    location=$(printf '%s\n' "$HEADERS" | tr -d '\r' | grep -i "^Location:" | head -n 1 | sed 's/^[^:]*:[[:space:]]*//' | sed 's/[[:space:]]*$//' || true)
+    task_id="${location#/tasks/}"
+    printf '%s\n' "  step 10 unversioned Location=${location} task_id=${task_id}"
+    if [ -z "$task_id" ]; then
+        printf '%s\n' "  assertion failed: task_id is empty after stripping /tasks/ from Location"
+        ok=1
+    else
+        # GET /tasks/{id}: the pinned project_version must be the last
+        # uploaded concrete label (v0.9.0), not v1.1.0 (lexicographic max).
+        http_request GET "/tasks/${task_id}"
+        assert_status "200" || ok=1
+        assert_body_contains '"project_id":"project-1"' || ok=1
+        assert_body_contains '"project_version":"v0.9.0"' || ok=1
+    fi
+    # Unknown project unversioned -> 404 TaskErrorResponse before acceptance.
+    http_request POST "/tasks/ansible-playbook/project-unknown" -H "Content-Type: application/json" -d '{"playbooks":["site.yml"],"inventory":"127.0.0.1,","connection":"local"}'
     assert_status "404" || ok=1
+    assert_body_contains '"error"' || ok=1
+    assert_body_contains '"status":404' || ok=1
+    # Clean up the out-of-order version so steps 11-14 see the original
+    # v1.0.0/v1.1.0 record-set (step 13 expects ["v1.0.0"] after deleting
+    # v1.1.0).
+    http_request DELETE "/projects/project-1/versions/v0.9.0"
+    assert_status "204" || ok=1
+    http_request GET "/projects/project-1/versions"
+    assert_status "200" || ok=1
+    assert_body_exact '["v1.0.0","v1.1.0"]' || ok=1
     return "${ok}"
 }
 
@@ -830,13 +873,13 @@ run_steps() {
     fi
 
     if [ "$SERVER_DEAD" = "1" ]; then
-        record_result 10 "POST unversioned task creation -> 404" SKIPPED "server unreachable"
+        record_result 10 "POST unversioned task creation -> 202 + Location, pinned last-uploaded v0.9.0; unknown project -> 404" SKIPPED "server unreachable"
     else
         step_10; rc=$?
         if [ "$rc" -eq 0 ]; then
-            record_result 10 "POST unversioned task creation -> 404" PASS
+            record_result 10 "POST unversioned task creation -> 202 + Location, pinned last-uploaded v0.9.0; unknown project -> 404" PASS
         else
-            record_result 10 "POST unversioned task creation -> 404" FAIL "see assertion detail above"
+            record_result 10 "POST unversioned task creation -> 202 + Location, pinned last-uploaded v0.9.0; unknown project -> 404" FAIL "see assertion detail above"
         fi
     fi
 

@@ -210,6 +210,18 @@ Date: Tue, 03 Mar 2026 07:31:18 GMT
 Content-Length: 0
 ```
 
+Alternatively, omit the version segment to execute the most recently uploaded version of the project. The resolved concrete version is pinned on the task and can be observed as `project_version` via `GET /tasks/{id}`; this is distinct from the version literally labelled `latest` (which you can still request explicitly through the versioned endpoint above):
+
+```bash
+curl -i -s -H "Content-Type: application/json" -X POST 0.0.0.0:8080/tasks/ansible-playbook/project-1 -d '{"playbooks": ["site.yml"], "inventory": "127.0.0.1,", "connection": "local"}'
+
+HTTP/1.1 202 Accepted
+Location: /tasks/4589842e-d9b3-4914-8856-e813ff3f74bc
+Vary: Accept-Encoding
+Date: Tue, 03 Mar 2026 07:31:18 GMT
+Content-Length: 0
+```
+
 #### Performing a Request Accepting Gzip Encoding
 
 ```bash
@@ -297,6 +309,11 @@ For design and specification documents, see [`docs/`](docs/):
   — project/versioning API contract.
 - [Project Persistence](docs/specs/project-persistence.md) — storage-level
   contract for persisted projects/versions.
+- [Task Management and Execution](docs/specs/task-management-and-execution.md)
+  — task lifecycle/execution contract.
+- [Workspace](docs/specs/workspace.md) — per-task workspace contract.
+- [Executor](docs/specs/executor.md) — dispatcher/worker and Ansible
+  runner contract.
 
 Project-wide rules (Go standards, lifecycle commands, agent
 workflow/verification gates) live in [AGENTS.md](AGENTS.md).

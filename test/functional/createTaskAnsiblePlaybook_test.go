@@ -2,6 +2,7 @@ package functional
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"io"
 	nethttp "net/http"
@@ -12,9 +13,11 @@ import (
 
 	"github.com/apenella/ransidble/internal/domain/core/entity"
 	"github.com/apenella/ransidble/internal/domain/core/service/executor"
+	projectService "github.com/apenella/ransidble/internal/domain/core/service/project"
 	taskService "github.com/apenella/ransidble/internal/domain/core/service/task"
 	"github.com/apenella/ransidble/internal/domain/core/service/workspace"
 	"github.com/apenella/ransidble/internal/handler/http"
+	projectHandler "github.com/apenella/ransidble/internal/handler/http/project"
 	taskHandler "github.com/apenella/ransidble/internal/handler/http/task"
 	"github.com/apenella/ransidble/internal/infrastructure/filesystem"
 	"github.com/apenella/ransidble/internal/infrastructure/logger"
@@ -97,6 +100,7 @@ func (suite *SuiteCreateTaskAnsiblePlaybook) TestCreateTaskAnsiblePlaybook() {
 		method             string
 		url                string
 		expectedStatusCode int
+		expectedBody       string
 		// the function returns the dispatcher as a workaround to start the dispatcher within the test function
 		arrangeTest func(*SuiteCreateTaskAnsiblePlaybook) (*executor.Dispatch, error)
 		parameters  io.ReadCloser
@@ -363,9 +367,25 @@ func (suite *SuiteCreateTaskAnsiblePlaybook) TestCreateTaskAnsiblePlaybook() {
 			expectedStatusCode: nethttp.StatusNotFound,
 		},
 		{
-			desc:       "Testing a request to the unversioned create task endpoint that returns a StatusNotFound status code",
+			desc:       "Testing a request to the unversioned create task endpoint that returns a StatusAccepted status code",
 			method:     "POST",
 			url:        "http://" + suite.listenAddress + "/tasks/ansible-playbook/project-1",
+			parameters: io.NopCloser(strings.NewReader(`{"playbooks": ["site.yml"], "inventory": "127.0.0.1,", "connection": "local"}`)),
+			arrangeTest: func(suite *SuiteCreateTaskAnsiblePlaybook) (*executor.Dispatch, error) {
+				ansibleExecutor := executor.NewMockAnsiblePlaybookExecutor()
+				ansibleExecutor.On("Run", mock.Anything, mock.Anything, mock.Anything).Return(nil)
+				dispatcher, err := arrangeTaskAnsiblePlaybookRouter(suite.router, ansibleExecutor)
+				if err != nil {
+					return nil, fmt.Errorf("error arranging router: %s", err)
+				}
+				return dispatcher, nil
+			},
+			expectedStatusCode: nethttp.StatusAccepted,
+		},
+		{
+			desc:       "Testing a request to the unversioned create task endpoint for a non existing project that returns a StatusNotFound status code",
+			method:     "POST",
+			url:        "http://" + suite.listenAddress + "/tasks/ansible-playbook/non-existing-project",
 			parameters: io.NopCloser(strings.NewReader(`{"playbooks": ["site.yml"], "inventory": "127.0.0.1,", "connection": "local"}`)),
 			arrangeTest: func(suite *SuiteCreateTaskAnsiblePlaybook) (*executor.Dispatch, error) {
 				dispatcher, err := arrangeTaskAnsiblePlaybookRouter(suite.router, nil)
@@ -377,7 +397,7 @@ func (suite *SuiteCreateTaskAnsiblePlaybook) TestCreateTaskAnsiblePlaybook() {
 			expectedStatusCode: nethttp.StatusNotFound,
 		},
 		{
-			desc:       "Testing a request to the create task endpoint with a missing version segment that returns a StatusNotFound status code",
+			desc:       "Testing a request to the create task endpoint with a missing version segment (trailing slash) that returns a StatusNotFound status code",
 			method:     "POST",
 			url:        "http://" + suite.listenAddress + "/tasks/ansible-playbook/project-1/versions/",
 			parameters: io.NopCloser(strings.NewReader(`{"playbooks": ["site.yml"], "inventory": "127.0.0.1,", "connection": "local"}`)),
@@ -389,6 +409,22 @@ func (suite *SuiteCreateTaskAnsiblePlaybook) TestCreateTaskAnsiblePlaybook() {
 				return dispatcher, nil
 			},
 			expectedStatusCode: nethttp.StatusNotFound,
+			expectedBody:       `{"message":"Not Found"}`,
+		},
+		{
+			desc:       "Testing a request to the create task endpoint with a missing version segment (no trailing slash) that returns a StatusNotFound status code",
+			method:     "POST",
+			url:        "http://" + suite.listenAddress + "/tasks/ansible-playbook/project-1/versions",
+			parameters: io.NopCloser(strings.NewReader(`{"playbooks": ["site.yml"], "inventory": "127.0.0.1,", "connection": "local"}`)),
+			arrangeTest: func(suite *SuiteCreateTaskAnsiblePlaybook) (*executor.Dispatch, error) {
+				dispatcher, err := arrangeTaskAnsiblePlaybookRouter(suite.router, nil)
+				if err != nil {
+					return nil, fmt.Errorf("error arranging router: %s", err)
+				}
+				return dispatcher, nil
+			},
+			expectedStatusCode: nethttp.StatusNotFound,
+			expectedBody:       `{"message":"Not Found"}`,
 		},
 	}
 
@@ -420,11 +456,83 @@ func (suite *SuiteCreateTaskAnsiblePlaybook) TestCreateTaskAnsiblePlaybook() {
 				"Content-Type": "application/json",
 			},
 			expectedStatusCode: test.expectedStatusCode,
+			expectedBody:       test.expectedBody,
 		}
 
 		err := actAndAssert(suite.T(), input)
 		assert.NoError(suite.T(), err)
 	}
+}
+
+// TestCreateTaskAnsiblePlaybookWithoutVersion ensures the unversioned endpoint resolves the latest uploaded version, pins it on the task, and leaves the project versions listing unchanged.
+func (suite *SuiteCreateTaskAnsiblePlaybook) TestCreateTaskAnsiblePlaybookWithoutVersion() {
+	// Arrange
+	if suite.server == nil || suite.router == nil || suite.listenAddress == "" {
+		suite.T().FailNow()
+		return
+	}
+
+	ansibleExecutor := executor.NewMockAnsiblePlaybookExecutor()
+	ansibleExecutor.On("Run", mock.Anything, mock.Anything, mock.Anything).Return(nil)
+	dispatcher, err := arrangeTaskAnsiblePlaybookRouter(suite.router, ansibleExecutor)
+	assert.NoError(suite.T(), err)
+
+	go func() {
+		err := suite.server.Start(context.Background())
+		if err != nil {
+			suite.T().Errorf("%s. error starting HTTP server: %s", suite.T().Name(), err)
+		}
+	}()
+	go func() {
+		defer func() {
+			if r := recover(); r != nil {
+				suite.T().Errorf("Recovered from panic: %v", r)
+			}
+		}()
+		assert.NoError(suite.T(), dispatcher.Start(context.TODO()))
+	}()
+
+	errConn := waitHTTPServer(suite.listenAddress, 1*time.Second, 5)
+	if errConn != nil {
+		suite.T().Errorf("%s. error waiting for HTTP server: %s", suite.T().Name(), errConn)
+		suite.T().FailNow()
+		return
+	}
+
+	// Act: seeded versions were uploaded out of order (v1.0.0, then 2.0.0, then 1.5.0 latest)
+	req, err := nethttp.NewRequest("POST", "http://"+suite.listenAddress+"/tasks/ansible-playbook/project-1", strings.NewReader(`{"playbooks": ["site.yml"], "inventory": "127.0.0.1,", "connection": "local"}`))
+	assert.NoError(suite.T(), err)
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := nethttp.DefaultClient.Do(req)
+	assert.NoError(suite.T(), err)
+	defer resp.Body.Close()
+	body, err := io.ReadAll(resp.Body)
+	assert.NoError(suite.T(), err)
+
+	// Assert
+	assert.Equal(suite.T(), nethttp.StatusAccepted, resp.StatusCode)
+	assert.Equal(suite.T(), 0, len(body))
+	location := resp.Header.Get("Location")
+	assert.NotEmpty(suite.T(), location)
+
+	// Assert: GET /tasks/{id} shows the concrete pinned project_version
+	taskResp, err := nethttp.Get("http://" + suite.listenAddress + location)
+	assert.NoError(suite.T(), err)
+	defer taskResp.Body.Close()
+	var taskBody map[string]interface{}
+	assert.NoError(suite.T(), json.NewDecoder(taskResp.Body).Decode(&taskBody))
+	assert.Equal(suite.T(), nethttp.StatusOK, taskResp.StatusCode)
+	assert.Equal(suite.T(), "1.5.0", taskBody["project_version"])
+
+	// Assert: project versions listing is unchanged, with no implicit latest
+	versionsResp, err := nethttp.Get("http://" + suite.listenAddress + "/projects/project-1/versions")
+	assert.NoError(suite.T(), err)
+	defer versionsResp.Body.Close()
+	var versions []string
+	assert.NoError(suite.T(), json.NewDecoder(versionsResp.Body).Decode(&versions))
+	assert.Equal(suite.T(), nethttp.StatusOK, versionsResp.StatusCode)
+	assert.Equal(suite.T(), []string{"1.5.0", "2.0.0", "v1.0.0"}, versions)
+	assert.NotContains(suite.T(), versions, "latest")
 }
 
 // TestFunctionalSuiteCreateTaskAnsiblePlaybook runs the test suite
@@ -494,6 +602,20 @@ func arrangeTaskAnsiblePlaybookRouter(router *echo.Echo, ansibleExecutor executo
 	createTaskAnsiblePlaybookHandler := taskHandler.NewCreateTaskAnsiblePlaybookHandler(createTaskAnsiblePlaybookService, log)
 
 	router.POST(http.CreateTaskAnsiblePlaybookPath, createTaskAnsiblePlaybookHandler.Handle)
+	router.POST(http.CreateTaskAnsiblePlaybookWithoutVersionPath, createTaskAnsiblePlaybookHandler.Handle)
+	notFoundHandler := func(c echo.Context) error {
+		return c.JSON(nethttp.StatusNotFound, map[string]string{"message": "Not Found"})
+	}
+	router.POST(http.CreateTaskAnsiblePlaybookEmptyVersionPath, notFoundHandler)
+	router.POST(http.CreateTaskAnsiblePlaybookEmptyVersionNoTrailingSlashPath, notFoundHandler)
+
+	getTaskService := taskService.NewGetTaskService(taskRepository, log)
+	getTaskHandler := taskHandler.NewGetTaskHandler(getTaskService, log)
+	router.GET(http.GetTaskPath, getTaskHandler.Handle)
+
+	getProjectService := projectService.NewGetProjectService(projectsRepository, log)
+	getProjectVersionsHandler := projectHandler.NewGetProjectVersionsHandler(getProjectService, log)
+	router.GET(http.GetProjectVersionsPath, getProjectVersionsHandler.Handle)
 
 	return dispatcher, nil
 }

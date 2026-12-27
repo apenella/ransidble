@@ -72,6 +72,7 @@ func (s *CreateTaskAnsiblePlaybookService) Run(
 ) error {
 	var err error
 	var projectID string
+	var latestProject *entity.Project
 
 	if s.executor == nil {
 		s.logger.Error(ErrExecutorNotInitialized.Error(), map[string]interface{}{
@@ -116,12 +117,16 @@ func (s *CreateTaskAnsiblePlaybookService) Run(
 	}
 
 	if task.ProjectVersion == "" {
-		s.logger.Error(domainerror.ErrProjectVersionNotProvided.Error(), map[string]interface{}{
-			"component":  "CreateTaskAnsiblePlaybookService.Run",
-			"package":    "github.com/apenella/ransidble/internal/domain/core/service/task",
-			"project_id": projectID,
-		})
-		return domainerror.NewProjectVersionNotProvidedError(domainerror.ErrProjectVersionNotProvided)
+		latestProject, err = s.projectRepository.FindLatestUploadedVersion(projectID)
+		if err != nil || latestProject == nil || latestProject.Version == "" {
+			s.logger.Error(ErrFindingProject.Error(), map[string]interface{}{
+				"component":  "CreateTaskAnsiblePlaybookService.Run",
+				"package":    "github.com/apenella/ransidble/internal/domain/core/service/task",
+				"project_id": projectID,
+			})
+			return domainerror.NewProjectNotFoundError(ErrFindingProject)
+		}
+		task.ProjectVersion = latestProject.Version
 	}
 
 	if err := entity.ValidateProjectVersion(task.ProjectVersion); err != nil {

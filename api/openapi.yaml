@@ -338,6 +338,51 @@ paths:
               schema:
                 $ref: '#/components/schemas/TaskErrorResponse'
 
+  /tasks/ansible-playbook/{project_id}:
+    post:
+      summary: Create a new Ansible playbook task on the latest uploaded project version
+      description: Creates a task pinned to the most recently uploaded version of the project (the version with the maximum record creation time, tie-broken by the lexicographically greatest version label), resolved once when the task is accepted. The resolved concrete version is pinned on the task and can be observed via GET /tasks/{id} as project_version. This is not the version literally labelled "latest"; use /tasks/ansible-playbook/{project_id}/versions/{version} with version "latest" for that.
+      parameters:
+        - name: project_id
+          in: path
+          description: The unique identifier of the project to run the Ansible playbook against
+          required: true
+          schema:
+            type: string
+      requestBody:
+        description: Ansible playbook execution parameters
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AnsiblePlaybookParameters'
+      responses:
+        202:
+          description: Task accepted and is being processed
+          headers:
+            Location:
+              description: The URL of the created task
+              schema:
+                type: string
+        400:
+          description: Bad request, such as missing project ID or invalid request payload
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TaskErrorResponse'
+        404:
+          description: Project not found, or the project has no uploaded versions
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TaskErrorResponse'
+        500:
+          description: An unexpected server error occurred, such as failing to bind request parameters, generate a task ID or failing to run the Ansible playbook
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TaskErrorResponse'
+
   /tasks/{id}:
     get:
       summary: Get a task by ID

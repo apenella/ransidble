@@ -67,14 +67,15 @@ and `Project.Name` from the stored data.
 
 ## 3. Repository operations and semantics
 
-Port: `Find`, `FindV2`, `FindVersion`, `FindAll`, `Delete`, `DeleteVersion`,
-`Store`, `SafeStore` (all on `DatabaseDriver`).
+Port: `Find`, `FindV2`, `FindVersion`, `FindLatestUploadedVersion`, `FindAll`,
+`Delete`, `DeleteVersion`, `Store`, `SafeStore` (all on `DatabaseDriver`).
 
 | Operation | Semantics |
 |---|---|
 | `Find(id)` | Legacy convenience: the version labelled `latest` (`entity.FallbackVersion`). Errors if the project or that label is absent. Exists for not-yet-migrated internal callers; tasks/workspace now use `FindVersion` with the pinned version (see the task spec §4) and the API does not use it. |
 | `FindV2(id)` | All versions of a project, sorted lexicographically by version. Missing project → wraps sentinel `ErrProjectNotFound` (domain/core/error). |
 | `FindVersion(id, version)` | One version; empty version → `latest` (internal fallback only). Missing project **or** version → `ErrProjectNotFound` (matchable with `errors.Is`). |
+| `FindLatestUploadedVersion(id)` | Most recently uploaded version: scans every record in the record-set loaded via `readV2`, picks the record with the maximum `created_at`, tie-broken by the lexicographically greatest version label (zero timestamps are treated as the oldest value, no special-casing). Missing project or empty/all-nil record-set → wraps `domainerror.ErrProjectNotFound` (version-miss shape); empty id → `ErrReadingRecord: ErrProjectIDIsNotProvided`. Does **not** consult or alter the literal `"latest"` label used by `Find`/`FindVersion(id, "latest")`. Declared in `internal/domain/ports/repository/project.go`; implemented by `DatabaseDriver` only. No schema or hash change. |
 | `FindAll()` | Every version of every project (flattened), sorted by name then version. Unreadable record-sets are skipped (logged), not fatal. |
 | `Store(id, version, project)` | Upsert: creates or **overwrites** that version. Internal capability — the API/service layer never uses it for uploads (immutability is enforced via `SafeStore`), so accident­al overwrite through the API is impossible. |
 | `SafeStore(id, version, project)` | Creates only if that exact `(id, version)` is absent; otherwise `ErrProjectExists`. Other versions of the same project are unaffected. This is what backs the API's 409. |

@@ -303,15 +303,77 @@ func TestHandle_CreateTaskAnsiblePlaybookHandler(t *testing.T) {
 			},
 		},
 		{
-			desc: "Testing CreateTaskAnsiblePlaybookHandler.Handle responding with an error when project version not provided and is returning a StatusBadRequest",
+			desc: "Testing CreateTaskAnsiblePlaybookHandler.Handle succeeding without a project version (unversioned route) and is returning a StatusAccepted",
 			handler: NewCreateTaskAnsiblePlaybookHandler(
 				service.NewMockAnsiblePlaybookService(),
 				logger.NewFakeLogger(),
 			),
 			method: http.MethodPost,
-			path:   "/tasks/ansible-playbook/1/versions/v1.0.0",
+			path:   "/tasks/ansible-playbook/1",
 			arrangeContextFunc: func(r *http.Request, w http.ResponseWriter) echo.Context {
 				r = httptest.NewRequest(http.MethodPost, "/", strings.NewReader(`{"playbooks":["playbook.yml"],"inventory":"inventory.yml"}`))
+				r.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
+				c := echo.New().NewContext(r, w)
+				c.SetParamNames("project_id", "version")
+				c.SetParamValues("1", "")
+				return c
+			},
+			arrangeTestFunc: func(h *CreateTaskAnsiblePlaybookHandler) {
+				h.service.(*service.MockAnsiblePlaybookService).On("GenerateID").Return("testing_task_id")
+				h.service.(*service.MockAnsiblePlaybookService).On("Run", mock.Anything, mock.MatchedBy(func(task *entity.Task) bool {
+					return task.ProjectID == "1" && task.ProjectVersion == ""
+				})).Return(nil)
+			},
+			assertTestFunc: func(t *testing.T, rec *httptest.ResponseRecorder) {
+				assert.Equal(t, 0, rec.Body.Len())
+				assert.Equal(t, http.StatusAccepted, rec.Code)
+				assert.Equal(t, fmt.Sprintf("%s/%s", serverhttp.TaskBasePath, "testing_task_id"), rec.Header().Get("Location"))
+			},
+		},
+		{
+			desc: "Testing CreateTaskAnsiblePlaybookHandler.Handle without a project version responding with a ProjectNotFoundError and is returning a StatusNotFound",
+			handler: NewCreateTaskAnsiblePlaybookHandler(
+				service.NewMockAnsiblePlaybookService(),
+				logger.NewFakeLogger(),
+			),
+			method: http.MethodPost,
+			path:   "/tasks/ansible-playbook/1",
+			arrangeContextFunc: func(r *http.Request, w http.ResponseWriter) echo.Context {
+				r = httptest.NewRequest(http.MethodPost, "/", strings.NewReader(`{"playbooks":["playbook.yml"],"inventory":"inventory.yml"}`))
+				r.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
+				c := echo.New().NewContext(r, w)
+				c.SetParamNames("project_id", "version")
+				c.SetParamValues("1", "")
+				return c
+			},
+			arrangeTestFunc: func(h *CreateTaskAnsiblePlaybookHandler) {
+				h.service.(*service.MockAnsiblePlaybookService).On("GenerateID").Return("testing_task_id")
+				h.service.(*service.MockAnsiblePlaybookService).On("Run", mock.Anything, mock.Anything).Return(
+					error.NewProjectNotFoundError(errors.New("testing project not found")),
+				)
+			},
+			assertTestFunc: func(t *testing.T, rec *httptest.ResponseRecorder) {
+				var body *response.TaskErrorResponse
+				expectedBody := &response.TaskErrorResponse{
+					Error:  fmt.Sprintf("%s: %s", ErrRunningAnsiblePlaybook, "testing project not found"),
+					Status: http.StatusNotFound,
+				}
+				err := json.Unmarshal(rec.Body.Bytes(), &body)
+				assert.NoError(t, err)
+				assert.Equal(t, expectedBody, body)
+				assert.Equal(t, http.StatusNotFound, rec.Code)
+			},
+		},
+		{
+			desc: "Testing CreateTaskAnsiblePlaybookHandler.Handle without a project version responding with an error when request payload validation fails and is returning a StatusBadRequest",
+			handler: NewCreateTaskAnsiblePlaybookHandler(
+				service.NewMockAnsiblePlaybookService(),
+				logger.NewFakeLogger(),
+			),
+			method: http.MethodPost,
+			path:   "/tasks/ansible-playbook/1",
+			arrangeContextFunc: func(r *http.Request, w http.ResponseWriter) echo.Context {
+				r = httptest.NewRequest(http.MethodPost, "/", strings.NewReader(`{}`))
 				r.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
 				c := echo.New().NewContext(r, w)
 				c.SetParamNames("project_id", "version")
@@ -322,13 +384,42 @@ func TestHandle_CreateTaskAnsiblePlaybookHandler(t *testing.T) {
 			assertTestFunc: func(t *testing.T, rec *httptest.ResponseRecorder) {
 				var body *response.TaskErrorResponse
 				expectedBody := &response.TaskErrorResponse{
-					Error:  error.ErrProjectVersionNotProvided.Error(),
+					Error:  fmt.Sprintf("%s: %s", ErrInvalidRequestPayload, "Key: 'AnsiblePlaybookParameters.Playbooks' Error:Field validation for 'Playbooks' failed on the 'required' tag\nKey: 'AnsiblePlaybookParameters.Inventory' Error:Field validation for 'Inventory' failed on the 'required' tag"),
 					Status: http.StatusBadRequest,
 				}
 				err := json.Unmarshal(rec.Body.Bytes(), &body)
 				assert.NoError(t, err)
 				assert.Equal(t, expectedBody, body)
 				assert.Equal(t, http.StatusBadRequest, rec.Code)
+			},
+		},
+		{
+			desc: "Testing CreateTaskAnsiblePlaybookHandler.Handle without a project version responding with an error when parameters binding fails and is returning a StatusInternalServerError",
+			handler: NewCreateTaskAnsiblePlaybookHandler(
+				service.NewMockAnsiblePlaybookService(),
+				logger.NewFakeLogger(),
+			),
+			method: http.MethodPost,
+			path:   "/tasks/ansible-playbook/1",
+			arrangeContextFunc: func(r *http.Request, w http.ResponseWriter) echo.Context {
+				// No MIME type is provided so the binding will fail
+				r = httptest.NewRequest(http.MethodPost, "/", strings.NewReader(`{"playbooks":["playbook.yml"],"inventory":"inventory.yml"}`))
+				c := echo.New().NewContext(r, w)
+				c.SetParamNames("project_id", "version")
+				c.SetParamValues("1", "")
+				return c
+			},
+			arrangeTestFunc: func(h *CreateTaskAnsiblePlaybookHandler) {},
+			assertTestFunc: func(t *testing.T, rec *httptest.ResponseRecorder) {
+				var body *response.TaskErrorResponse
+				expectedBody := &response.TaskErrorResponse{
+					Error:  fmt.Sprintf("%s: %s", ErrBindingRequestPayload, "code=415, message=Unsupported Media Type"),
+					Status: http.StatusInternalServerError,
+				}
+				err := json.Unmarshal(rec.Body.Bytes(), &body)
+				assert.NoError(t, err)
+				assert.Equal(t, expectedBody, body)
+				assert.Equal(t, http.StatusInternalServerError, rec.Code)
 			},
 		},
 		{

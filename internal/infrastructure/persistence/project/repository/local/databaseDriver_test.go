@@ -243,6 +243,208 @@ func TestFindVersion(t *testing.T) {
 	}
 }
 
+func TestFindLatestUploadedVersion(t *testing.T) {
+	// Arrange
+	databasePath := filepath.Join("fixtures", "persistence-project-repository-database-local", "record-set", "find-latest-uploaded")
+	readPath := filepath.Join("fixtures", "persistence-project-repository-database-local", "record-set", "read")
+	fs := afero.NewCopyOnWriteFs(
+		afero.NewReadOnlyFs(
+			afero.NewBasePathFs(afero.NewOsFs(), "../../../../../../test"),
+		),
+		afero.NewMemMapFs(),
+	)
+
+	tests := []struct {
+		desc           string
+		id             string
+		driver         *DatabaseDriver
+		expected       *entity.Project
+		err            string
+		expectNotFound bool
+		loop           int
+	}{
+		{
+			desc:   "Testing finding the latest uploaded version returns the last uploaded 1.5.0",
+			id:     "project-latest-uploaded",
+			driver: NewDatabaseDriver(fs, databasePath, logger.NewFakeLogger()),
+			expected: &entity.Project{
+				Format:    "plain",
+				Name:      "project-1",
+				Reference: "test/projects/project-1",
+				Storage:   "local",
+				Version:   "1.5.0",
+			},
+		},
+		{
+			desc:   "Testing finding the latest uploaded version breaks ties by the lexicographically greatest label deterministically",
+			id:     "project-tie",
+			driver: NewDatabaseDriver(fs, databasePath, logger.NewFakeLogger()),
+			expected: &entity.Project{
+				Format:    "plain",
+				Name:      "project-1",
+				Reference: "test/projects/project-1",
+				Storage:   "local",
+				Version:   "2.0.0",
+			},
+			loop: 50,
+		},
+		{
+			desc:   "Testing finding the latest uploaded version with all zero timestamps breaks ties lexicographically",
+			id:     "project-zero-ts",
+			driver: NewDatabaseDriver(fs, databasePath, logger.NewFakeLogger()),
+			expected: &entity.Project{
+				Format:    "plain",
+				Name:      "project-1",
+				Reference: "test/projects/project-1",
+				Storage:   "local",
+				Version:   "2.0.0",
+			},
+		},
+		{
+			desc:   "Testing finding the latest uploaded version prefers a real timestamp over a zero timestamp",
+			id:     "project-mixed-ts",
+			driver: NewDatabaseDriver(fs, databasePath, logger.NewFakeLogger()),
+			expected: &entity.Project{
+				Format:    "plain",
+				Name:      "project-1",
+				Reference: "test/projects/project-1",
+				Storage:   "local",
+				Version:   "1.0.0",
+			},
+		},
+		{
+			desc:           "Testing error finding the latest uploaded version of an empty record-set is not found",
+			id:             "project-empty",
+			driver:         NewDatabaseDriver(fs, databasePath, logger.NewFakeLogger()),
+			expected:       nil,
+			err:            ErrProjectVersionNotFound,
+			expectNotFound: true,
+		},
+		{
+			desc:           "Testing error finding the latest uploaded version of a project that does not exist is not found",
+			id:             "notfound",
+			driver:         NewDatabaseDriver(fs, databasePath, logger.NewFakeLogger()),
+			expected:       nil,
+			err:            ErrReadingRecordNotFound,
+			expectNotFound: true,
+		},
+		{
+			desc:           "Testing error finding the latest uploaded version when id is not provided is not a not-found error",
+			id:             "",
+			driver:         NewDatabaseDriver(fs, databasePath, logger.NewFakeLogger()),
+			expected:       nil,
+			err:            ErrProjectIDIsNotProvided,
+			expectNotFound: false,
+		},
+		{
+			desc:   "Testing finding the latest uploaded version on the read fixture returns the tie-break winner while literal latest stays distinct",
+			id:     "project",
+			driver: NewDatabaseDriver(fs, readPath, logger.NewFakeLogger()),
+			expected: &entity.Project{
+				Format:    "plain",
+				Name:      "project-1",
+				Reference: "test/projects/project-1",
+				Storage:   "local",
+				Version:   "v1.0.0",
+			},
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.desc, func(t *testing.T) {
+			// Act
+			iterations := test.loop
+			if iterations == 0 {
+				iterations = 1
+			}
+			for i := 0; i < iterations; i++ {
+				result, err := test.driver.FindLatestUploadedVersion(test.id)
+
+				// Assert
+				assert.Equal(t, test.expectNotFound, errors.Is(err, domainerror.ErrProjectNotFound))
+				if test.err != "" {
+					assert.Error(t, err)
+					assert.Contains(t, err.Error(), test.err)
+					assert.Nil(t, result)
+				} else {
+					assert.NoError(t, err)
+					assert.Equal(t, test.expected, result)
+				}
+			}
+		})
+	}
+
+	// AC6 regression: literal latest lookup is unchanged on the read fixture.
+	t.Run("Testing literal latest lookup remains unchanged alongside latest-uploaded", func(t *testing.T) {
+		// Arrange
+		driver := NewDatabaseDriver(fs, readPath, logger.NewFakeLogger())
+
+		// Act
+		found, errFind := driver.Find("project")
+		latest, errLatest := driver.FindVersion("project", "latest")
+		uploaded, errUploaded := driver.FindLatestUploadedVersion("project")
+
+		// Assert
+		assert.NoError(t, errFind)
+		assert.Equal(t, "latest", found.Version)
+		assert.NoError(t, errLatest)
+		assert.Equal(t, "latest", latest.Version)
+		assert.NoError(t, errUploaded)
+		assert.Equal(t, "v1.0.0", uploaded.Version)
+	})
+
+	t.Run("Testing after each SafeStore the latest uploaded version is the just-uploaded one", func(t *testing.T) {
+		// Arrange
+		driver := newMemDriver(t)
+
+		// Act & Assert
+		for _, version := range []string{"1.0.0", "2.0.0", "1.5.0"} {
+			assert.NoError(t, driver.SafeStore("project-1", version, &entity.Project{Name: "project-1", Reference: "project-1", Format: "plain", Storage: "local"}))
+			project, err := driver.FindLatestUploadedVersion("project-1")
+			assert.NoError(t, err)
+			assert.Equal(t, version, project.Version)
+		}
+	})
+
+	t.Run("Testing deleting the latest uploaded version falls back to the previous and deleting the last returns not found", func(t *testing.T) {
+		// Arrange
+		driver := newMemDriver(t)
+		assert.NoError(t, driver.SafeStore("project-1", "v1.0.0", &entity.Project{Name: "project-1", Reference: "project-1", Format: "plain", Storage: "local"}))
+		assert.NoError(t, driver.SafeStore("project-1", "v2.0.0", &entity.Project{Name: "project-1", Reference: "project-1", Format: "plain", Storage: "local"}))
+
+		// Act
+		assert.NoError(t, driver.DeleteVersion("project-1", "v2.0.0"))
+		project, err := driver.FindLatestUploadedVersion("project-1")
+
+		// Assert
+		assert.NoError(t, err)
+		assert.Equal(t, "v1.0.0", project.Version)
+
+		// Act
+		assert.NoError(t, driver.DeleteVersion("project-1", "v1.0.0"))
+		project, err = driver.FindLatestUploadedVersion("project-1")
+
+		// Assert
+		assert.Nil(t, project)
+		assert.ErrorIs(t, err, domainerror.ErrProjectNotFound)
+	})
+
+	t.Run("Testing overwriting a version with Store makes it the latest uploaded version", func(t *testing.T) {
+		// Arrange
+		driver := newMemDriver(t)
+		assert.NoError(t, driver.Store("project-1", "v1.0.0", &entity.Project{Name: "project-1", Reference: "project-1", Format: "plain", Storage: "local"}))
+		assert.NoError(t, driver.Store("project-1", "v2.0.0", &entity.Project{Name: "project-1", Reference: "project-1", Format: "plain", Storage: "local"}))
+
+		// Act
+		time.Sleep(time.Second)
+		assert.NoError(t, driver.Store("project-1", "v1.0.0", &entity.Project{Name: "project-1", Reference: "project-1", Format: "plain", Storage: "local"}))
+		project, err := driver.FindLatestUploadedVersion("project-1")
+
+		// Assert
+		assert.NoError(t, err)
+		assert.Equal(t, "v1.0.0", project.Version)
+	})
+}
+
 func TestFindAll(t *testing.T) {
 	// Arrange
 	databasePath := filepath.Join("fixtures", "persistence-project-repository-database-local", "record-set", "read-all")

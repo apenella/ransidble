@@ -209,6 +209,46 @@ func (db *DatabaseDriver) FindVersion(id, version string) (*entity.Project, erro
 	return db.projectFromRecord(version, record)
 }
 
+// FindLatestUploadedVersion returns the most recently stored version of a
+// project from the local database: the version whose record has the
+// maximum CreatedAt, tie-broken by the lexicographically greatest version
+// label. It is NOT the version literally labelled "latest" (that is
+// Find / FindVersion(id, "latest")).
+func (db *DatabaseDriver) FindLatestUploadedVersion(id string) (*entity.Project, error) {
+	var rs *RecordSet
+	var err error
+	var bestVersion string
+	var bestRecord *Record
+	var found bool
+
+	rs, err = db.readV2(id)
+	if err != nil {
+		var recordSetNotFound *RecordSetNotFoundError
+		if errors.As(err, &recordSetNotFound) {
+			// err already carries the ErrReadingRecord prefix from readV2; wrap once (do not re-add it here).
+			return nil, fmt.Errorf("%w: %w", err, domainerror.ErrProjectNotFound)
+		}
+		return nil, fmt.Errorf("%s: %w", ErrReadingRecord, err)
+	}
+
+	for version, record := range rs.Items {
+		if record == nil {
+			continue
+		}
+		if !found || record.CreatedAt.After(bestRecord.CreatedAt) || (record.CreatedAt.Equal(bestRecord.CreatedAt) && version > bestVersion) {
+			bestVersion = version
+			bestRecord = record
+			found = true
+		}
+	}
+
+	if !found {
+		return nil, fmt.Errorf("%s: %s: %s: %w", ErrReadingRecord, ErrProjectVersionNotFound, id, domainerror.ErrProjectNotFound)
+	}
+
+	return db.projectFromRecord(bestVersion, bestRecord)
+}
+
 // FindAll reads all projects (every version of every project) from the
 // local database, sorted by name and version.
 func (db *DatabaseDriver) FindAll() ([]*entity.Project, error) {

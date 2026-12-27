@@ -60,6 +60,20 @@ func (m *MockProjectRepository) FindVersion(id, version string) (*entity.Project
 	return project, args.Error(1)
 }
 
+// FindLatestUploadedVersion mock method to find the most recently stored project version by ID
+func (m *MockProjectRepository) FindLatestUploadedVersion(id string) (*entity.Project, error) {
+	var project *entity.Project
+	args := m.Called(id)
+
+	if args.Get(0) == nil {
+		project = nil
+	} else {
+		project = args.Get(0).(*entity.Project)
+	}
+
+	return project, args.Error(1)
+}
+
 // FindAll mock method to find all projects
 func (m *MockProjectRepository) FindAll() ([]*entity.Project, error) {
 	var projects []*entity.Project
